@@ -94,6 +94,7 @@ public final class Config {
         }
 
         Path path = config.getFullPath();
+        ConfigRepair.stripByteOrderMark(path);
         CommentedFileConfig file = CommentedFileConfig.builder(path)
                 .sync()
                 .preserveInsertionOrder()
@@ -101,22 +102,24 @@ public final class Config {
         try {
             file.load();
         } catch (ParsingException e) {
-            throw new IllegalStateException("The config file has a syntax error, so the change was not saved. Fix "
-                    + path.getFileName() + " or delete it to regenerate it. (" + e.getMessage() + ")", e);
+            String where = ConfigRepair.brokenLines(path);
+            throw new IllegalStateException("The config file has a syntax error"
+                    + (where != null ? " on " + where : " (" + e.getMessage() + ")") + ", so the change was not saved. Fix "
+                    + path.getFileName() + " or delete it to regenerate it.", e);
         }
         // Lines that are missing or invalid on disk (a deleted line, a typo, a file emptied while
         // the game ran) take the value in use rather than turning into defaults. Valid values that
         // differ are hand edits the watcher has not applied yet; apply and announce them first.
         boolean diskHasEdits = false;
         for (Map.Entry<List<String>, Object> setting : currentValues().entrySet()) {
-            Object onDisk = file.get(setting.getKey());
-            boolean valid = onDisk != null
-                    && COMMON_SPEC.getSpec().get(setting.getKey()) instanceof ForgeConfigSpec.ValueSpec spec
-                    && spec.test(onDisk);
-            if (!valid) {
+            Object onDisk = normalize(setting.getKey(), file.get(setting.getKey()));
+            if (onDisk == null || !isAllowed(setting.getKey(), onDisk)) {
                 file.set(setting.getKey(), setting.getValue());
-            } else if (!ConfigGuard.sameValue(onDisk, setting.getValue())) {
-                diskHasEdits = true;
+            } else {
+                file.set(setting.getKey(), onDisk);
+                if (!ConfigGuard.sameValue(onDisk, setting.getValue())) {
+                    diskHasEdits = true;
+                }
             }
         }
         if (diskHasEdits) {
@@ -176,6 +179,74 @@ public final class Config {
             COMMON_SPEC.setConfig(config.getConfigData());
         }
     }
+
+    /**
+     * Forge accepts "true" and "false" written as text for on/off settings, but reading such a
+     * setting then fails. Turns them into real booleans right after loading.
+     */
+    public static void normalizeLoaded(ModConfig config) {
+        if (config.getSpec() != COMMON_SPEC || config.getConfigData() == null) {
+            return;
+        }
+        // Values are then served from this complete copy, the same way saves and hand edits are.
+        CommentedFileConfig file = CommentedFileConfig.builder(config.getFullPath())
+                .sync()
+                .preserveInsertionOrder()
+                .build();
+        List<String> fixed = new java.util.ArrayList<>();
+        try {
+            file.load();
+            for (List<String> settingPath : defaultValues().keySet()) {
+                Object raw = file.get(settingPath);
+                Object normalized = normalize(settingPath, raw);
+                if (normalized != raw) {
+                    file.set(settingPath, normalized);
+                    fixed.add(settingPath.get(settingPath.size() - 1));
+                }
+            }
+            if (fixed.isEmpty()) {
+                return;
+            }
+            writeAtomically(file, config.getFullPath());
+        } catch (RuntimeException e) {
+            LOGGER.warn("[ZombieApocalypse] Could not fix quoted on/off values: {}", e.toString());
+            return;
+        }
+        COMMON_SPEC.setConfig(file);
+        COMMON_SPEC.afterReload();
+        LOGGER.info("[ZombieApocalypse] Turned quoted on/off values into true/false: {}", String.join(", ", fixed));
+    }
+
+    /** A setting's file value in the type the mod reads, such as "true" (text) to true for a switch. */
+    static Object normalize(List<String> settingPath, Object value) {
+        if (value instanceof String text && DEFAULTS_BY_PATH.get().get(settingPath) instanceof Boolean) {
+            if (text.strip().equalsIgnoreCase("true")) {
+                return Boolean.TRUE;
+            }
+            if (text.strip().equalsIgnoreCase("false")) {
+                return Boolean.FALSE;
+            }
+        }
+        return value;
+    }
+
+    /** True when the spec accepts the value and it has the type the setting is read as. */
+    static boolean isAllowed(List<String> settingPath, Object value) {
+        if (!(COMMON_SPEC.getSpec().get(settingPath) instanceof ForgeConfigSpec.ValueSpec spec) || !spec.test(value)) {
+            return false;
+        }
+        Object defaultValue = DEFAULTS_BY_PATH.get().get(settingPath);
+        if (defaultValue instanceof Boolean) {
+            return value instanceof Boolean;
+        }
+        if (defaultValue instanceof Number) {
+            return value instanceof Number;
+        }
+        return true;
+    }
+
+    private static final java.util.function.Supplier<Map<List<String>, Object>> DEFAULTS_BY_PATH =
+            com.google.common.base.Suppliers.memoize(Config::defaultValues);
 
     // File watching. Forge 1.20.1's watcher (NightConfig 3.6.4) skips any change Windows reports as
     // more than one write, which a normal editor save usually is, so hand edits were often ignored.
@@ -257,6 +328,9 @@ public final class Config {
     }
 
     private static synchronized void reloadEditedFile(Path path, FileState state) {
+        if (ConfigRepair.stripByteOrderMark(path)) {
+            return; // Rewritten without the mark; the next check applies it.
+        }
         CommentedFileConfig file = CommentedFileConfig.builder(path)
                 .sync()
                 .preserveInsertionOrder()
@@ -266,8 +340,10 @@ public final class Config {
         } catch (ParsingException e) {
             if (!state.equals(reportedBrokenState)) {
                 reportedBrokenState = state;
-                String message = "The config file has a syntax error, so your last edit was not applied and the"
-                        + " current settings stay in use. Fix it and save again. (" + e.getMessage() + ")";
+                String where = ConfigRepair.brokenLines(path);
+                String message = "The config file has a syntax error"
+                        + (where != null ? " on " + where : " (" + e.getMessage() + ")")
+                        + ", so your last edit was not applied and the current settings stay in use. Fix it and save again.";
                 LOGGER.warn("[ZombieApocalypse] {}", message);
                 notifyOperators(message);
             }
@@ -300,6 +376,15 @@ public final class Config {
             return;
         }
 
+        boolean normalized = false;
+        for (List<String> settingPath : defaultValues().keySet()) {
+            Object raw = file.get(settingPath);
+            Object value = normalize(settingPath, raw);
+            if (value != raw) {
+                file.set(settingPath, value);
+                normalized = true;
+            }
+        }
         List<String> corrections = new java.util.ArrayList<>();
         if (!COMMON_SPEC.isCorrect(file)) {
             COMMON_SPEC.correct(file, (action, settingPath, incorrect, corrected) ->
@@ -313,6 +398,8 @@ public final class Config {
                     + (corrections.size() > 5 ? ", ..." : "");
             LOGGER.warn("[ZombieApocalypse] {}", message);
             notifyOperators(message);
+        } else if (normalized) {
+            writeAtomically(file, path);
         } else {
             appliedState = state;
         }

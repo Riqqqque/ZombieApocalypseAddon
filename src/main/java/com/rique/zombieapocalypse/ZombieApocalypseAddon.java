@@ -5,6 +5,7 @@ import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.fml.event.config.ModConfigEvent;
+import net.neoforged.fml.loading.FMLPaths;
 
 @Mod(ZombieApocalypseAddon.MODID)
 public class ZombieApocalypseAddon {
@@ -13,12 +14,16 @@ public class ZombieApocalypseAddon {
     public ZombieApocalypseAddon(IEventBus modEventBus, ModContainer modContainer) {
         modEventBus.addListener(this::onConfigLoading);
         modEventBus.addListener(this::onConfigReloading);
+        // Runs before the loader reads the file, so one broken line cannot reset every setting.
+        ConfigRepair.repairBeforeLoad(FMLPaths.CONFIGDIR.get().resolve(MODID + "-common.toml"));
         modContainer.registerConfig(ModConfig.Type.COMMON, Config.COMMON_SPEC);
     }
 
     private void onConfigLoading(ModConfigEvent.Loading event) {
         Config.bind(event.getConfig());
         if (event.getConfig().getSpec() == Config.COMMON_SPEC) {
+            Config.startWatching(event.getConfig());
+            Config.normalizeLoaded(event.getConfig());
             ConfigGuard.loaded(event.getConfig().getFullPath());
         }
     }

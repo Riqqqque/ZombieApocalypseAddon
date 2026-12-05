@@ -175,6 +175,27 @@ class ConfigSpecTest {
         assertRejects(Config.COMMON.bloodMoonStartDay, -1);
     }
 
+    @Test
+    void quotedSwitchesAreReadAsRealBooleansAndWrongTypesAreRefused() {
+        var enabled = Config.COMMON.enableZombieBlockPlacing.getPath();
+        var block = Config.COMMON.zombieBlockPlacingBlock.getPath();
+        var distance = Config.COMMON.zombieBlockPlacingMaxTargetDistance.getPath();
+
+        assertEquals(Boolean.TRUE, Config.normalize(enabled, "true"));
+        assertEquals(Boolean.FALSE, Config.normalize(enabled, " FALSE "));
+        assertEquals("yes", Config.normalize(enabled, "yes"));
+        assertEquals("true", Config.normalize(block, "true"));
+        assertEquals(64, Config.normalize(distance, 64));
+
+        assertTrue(Config.isAllowed(enabled, true));
+        assertFalse(Config.isAllowed(enabled, "true"));
+        assertTrue(Config.isAllowed(distance, 64));
+        assertFalse(Config.isAllowed(distance, 200));
+        assertFalse(Config.isAllowed(distance, "64"));
+        assertTrue(Config.isAllowed(Config.COMMON.zombieBlockBreakingMaxHardness.getPath(), 45));
+        assertTrue(Config.isAllowed(block, "minecraft:cobblestone"));
+    }
+
     private static void assertAccepts(ModConfigSpec.ConfigValue<?> setting, Object value) {
         assertTrue(valueSpec(setting).test(value), setting.getPath().toString());
     }

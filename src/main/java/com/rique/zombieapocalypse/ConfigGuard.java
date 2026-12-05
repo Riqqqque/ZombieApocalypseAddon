@@ -16,14 +16,14 @@ import org.slf4j.Logger;
 import com.mojang.logging.LogUtils;
 
 /**
- * Undoes config wipes caused by the loader's file watcher.
+ * Undoes config wipes caused by a loader reload, and announces hand edits.
  *
- * Forge and NeoForge reload the config file whenever it changes on disk. When a text editor saves
- * the file while the game is running, the watcher can read it half written, see most settings as
- * missing, "correct" them to their defaults, and save that over the file. The loader backs the
- * file up before any correction, so a new backup plus settings that jumped straight to their
- * defaults is a reliable sign of a wipe. The previous values are written back a moment later,
- * once the editor has finished.
+ * The mod now watches its own config file on every loader (see Config.startWatching), so the
+ * loader no longer reloads it when it changes. This stays as a safety net for any reload the
+ * loader still does: if one reads the file half written, it "corrects" the missing settings to
+ * their defaults and saves that over the file. The loader backs the file up before any correction,
+ * so a new backup plus settings that jumped straight to their defaults is a reliable sign of a
+ * wipe, and the previous values are written back a moment later.
  */
 public final class ConfigGuard {
 

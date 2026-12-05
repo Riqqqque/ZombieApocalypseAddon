@@ -23,9 +23,9 @@ The mod adds custom zombie waves, hordes, blood moons, day-based difficulty, opt
 
 | Minecraft | Loader | Mod version | File name |
 |---|---|---:|---|
-| 1.21.1 | NeoForge | 2.12.0 | `zombieapocalypseaddon-2.12.0.jar` |
-| 1.20.1 | NeoForge | 1.15.0 | `zombieapocalypseaddon-neoforge-1.20.1-1.15.0.jar` |
-| 1.20.1 | Forge | 1.15.0 | `zombieapocalypseaddon-forge-1.20.1-1.15.0.jar` |
+| 1.21.1 | NeoForge | 2.12.1 | `zombieapocalypseaddon-2.12.1.jar` |
+| 1.20.1 | NeoForge | 1.15.1 | `zombieapocalypseaddon-neoforge-1.20.1-1.15.1.jar` |
+| 1.20.1 | Forge | 1.15.1 | `zombieapocalypseaddon-forge-1.20.1-1.15.1.jar` |
 
 Install only the file for your exact Minecraft version and loader. Forge and NeoForge files are not interchangeable.
 
@@ -366,9 +366,9 @@ Do not paste server addresses, access tokens, private player information, or oth
 
 | Loader | Minecraft | Version |
 |---|---:|---:|
-| NeoForge | 1.21.1 | 2.12.0 |
-| NeoForge | 1.20.1 | 1.15.0 |
-| Forge | 1.20.1 | 1.15.0 |
+| NeoForge | 1.21.1 | 2.12.1 |
+| NeoForge | 1.20.1 | 1.15.1 |
+| Forge | 1.20.1 | 1.15.1 |
 
 Build all targets on Windows with:
 

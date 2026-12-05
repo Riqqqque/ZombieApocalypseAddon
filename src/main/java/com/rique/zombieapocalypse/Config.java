@@ -89,6 +89,7 @@ public final class Config {
         }
         changes.forEach(loaded.config()::set);
         loaded.save();
+        rememberFileState(config.getFullPath());
         COMMON_SPEC.afterReload();
         ConfigGuard.saved();
     }
@@ -100,16 +101,16 @@ public final class Config {
      * settings is ignored, because it is either mid-save or broken.
      */
     private static boolean adoptUnreloadedEdits(Path path, CommentedConfig memory) {
+        ConfigRepair.stripByteOrderMark(path);
         Map<List<String>, Object> fromDisk = new LinkedHashMap<>();
         try (CommentedFileConfig disk = CommentedFileConfig.builder(path).sync().build()) {
             disk.load();
             int missing = 0;
             for (List<String> settingPath : defaultValues().keySet()) {
-                Object value = disk.get(settingPath);
+                Object value = normalize(settingPath, disk.get(settingPath));
                 if (value == null) {
                     missing++;
-                } else if (COMMON_SPEC.getSpec().get(settingPath) instanceof ModConfigSpec.ValueSpec spec
-                        && spec.test(value)
+                } else if (isAllowed(settingPath, value)
                         && !ConfigGuard.sameValue(value, memory.get(settingPath))) {
                     fromDisk.put(settingPath, value);
                 }
@@ -117,6 +118,13 @@ public final class Config {
             if (missing > 3) {
                 return false;
             }
+        } catch (com.electronwill.nightconfig.core.io.ParsingException e) {
+            // Saving now would write the settings in use over the file and throw away the rest of
+            // the edit, so refuse until the file is fixed (the 1.20.1 build does the same).
+            String where = ConfigRepair.brokenLines(path);
+            throw new IllegalStateException("The config file has a syntax error"
+                    + (where != null ? " on " + where : "") + ", so the change was not saved. Fix "
+                    + path.getFileName() + " or delete it to regenerate it.", e);
         } catch (RuntimeException e) {
             return false;
         }
@@ -126,6 +134,239 @@ public final class Config {
 
     public static void reloaded(ModConfig config) {
         bind(config);
+    }
+
+    /**
+     * The loader accepts "true" and "false" written as text for on/off settings, but reading such a
+     * setting then fails. Turns them into real booleans right after loading.
+     */
+    public static void normalizeLoaded(ModConfig config) {
+        if (config.getSpec() != COMMON_SPEC || config.getLoadedConfig() == null) {
+            return;
+        }
+        var loaded = config.getLoadedConfig();
+        List<String> fixed = new java.util.ArrayList<>();
+        for (List<String> settingPath : defaultValues().keySet()) {
+            Object raw = loaded.config().get(settingPath);
+            Object normalized = normalize(settingPath, raw);
+            if (normalized != raw) {
+                loaded.config().set(settingPath, normalized);
+                fixed.add(settingPath.get(settingPath.size() - 1));
+            }
+        }
+        if (!fixed.isEmpty()) {
+            loaded.save();
+            rememberFileState(config.getFullPath());
+            COMMON_SPEC.afterReload();
+            LOGGER.info("[ZombieApocalypse] Turned quoted on/off values into true/false: {}", String.join(", ", fixed));
+        }
+    }
+
+    /** A setting's file value in the type the mod reads, such as "true" (text) to true for a switch. */
+    static Object normalize(List<String> settingPath, Object value) {
+        if (value instanceof String text && DEFAULTS_BY_PATH.get().get(settingPath) instanceof Boolean) {
+            if (text.strip().equalsIgnoreCase("true")) {
+                return Boolean.TRUE;
+            }
+            if (text.strip().equalsIgnoreCase("false")) {
+                return Boolean.FALSE;
+            }
+        }
+        return value;
+    }
+
+    private static final java.util.function.Supplier<Map<List<String>, Object>> DEFAULTS_BY_PATH =
+            com.google.common.base.Suppliers.memoize(Config::defaultValues);
+
+    // File watching. NeoForge reloads the file whenever it changes on disk, and when it catches a
+    // text editor's save half written it "corrects" the missing settings to defaults and saves that
+    // over the file, so the edit is lost and switches the player just turned on read as off again.
+    // The mod removes that watch for its own file and polls instead, the same way the 1.20.1 build
+    // does: a change is only applied once the file has stopped changing, a file that does not parse
+    // or is mostly missing is never applied, and operators are told what changed.
+
+    private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
+    private static final long WATCH_INTERVAL_MILLIS = 1000L;
+    private static final int MAX_MISSING_SETTINGS_TO_REPAIR = 3;
+    private static volatile Thread watcher;
+    private static volatile Path watchToRemove;
+    private static volatile FileState appliedState = FileState.NONE;
+    private static volatile FileState pendingState = FileState.NONE;
+    private static volatile FileState reportedBrokenState = FileState.NONE;
+
+    private record FileState(long modified, long size) {
+        static final FileState NONE = new FileState(-1L, -1L);
+
+        static FileState of(Path path) {
+            try {
+                return new FileState(java.nio.file.Files.getLastModifiedTime(path).toMillis(), java.nio.file.Files.size(path));
+            } catch (java.io.IOException e) {
+                return NONE;
+            }
+        }
+    }
+
+    public static void startWatching(ModConfig config) {
+        if (config.getSpec() != COMMON_SPEC) {
+            return;
+        }
+        Path path = config.getFullPath();
+        // NeoForge adds its own watch right after the Loading event that calls this, so it is
+        // removed from the watcher thread once loading has finished.
+        watchToRemove = path;
+        rememberFileState(path);
+        synchronized (Config.class) {
+            if (watcher == null) {
+                Thread thread = new Thread(Config::watchLoop, "Zombie Apocalypse config watcher");
+                thread.setDaemon(true);
+                thread.start();
+                watcher = thread;
+            }
+        }
+    }
+
+    private static void rememberFileState(Path path) {
+        FileState state = FileState.of(path);
+        appliedState = state;
+        pendingState = state;
+    }
+
+    private static void watchLoop() {
+        while (!Thread.currentThread().isInterrupted()) {
+            try {
+                Thread.sleep(WATCH_INTERVAL_MILLIS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+            try {
+                Path loaderWatch = watchToRemove;
+                if (loaderWatch != null) {
+                    watchToRemove = null;
+                    com.electronwill.nightconfig.core.file.FileWatcher.defaultInstance().removeWatch(loaderWatch);
+                }
+                checkForEdit();
+            } catch (RuntimeException e) {
+                LOGGER.error("[ZombieApocalypse] Config file check failed", e);
+            }
+        }
+    }
+
+    private static void checkForEdit() {
+        ModConfig config = loadedConfig;
+        if (config == null || config.getLoadedConfig() == null) {
+            return;
+        }
+        Path path = config.getFullPath();
+        FileState now = FileState.of(path);
+        if (now.equals(appliedState) || now.equals(FileState.NONE) || now.equals(reportedBrokenState)) {
+            pendingState = now;
+            return;
+        }
+        if (!now.equals(pendingState)) {
+            // Still changing. Wait until it holds still for a full interval.
+            pendingState = now;
+            return;
+        }
+        reloadEditedFile(config, path, now);
+    }
+
+    private static synchronized void reloadEditedFile(ModConfig config, Path path, FileState state) {
+        if (ConfigRepair.stripByteOrderMark(path)) {
+            return; // Rewritten without the mark; the next check applies it.
+        }
+        Map<List<String>, Object> onDisk = new LinkedHashMap<>();
+        boolean fileNeedsRewrite = false;
+        try (CommentedFileConfig file = CommentedFileConfig.builder(path).sync().build()) {
+            file.load();
+            for (List<String> settingPath : defaultValues().keySet()) {
+                Object value = file.get(settingPath);
+                if (value != null) {
+                    Object normalized = normalize(settingPath, value);
+                    fileNeedsRewrite |= normalized != value;
+                    onDisk.put(settingPath, normalized);
+                }
+            }
+        } catch (com.electronwill.nightconfig.core.io.ParsingException e) {
+            if (!state.equals(reportedBrokenState)) {
+                String where = ConfigRepair.brokenLines(path);
+                reportBroken(state, "The config file has a syntax error"
+                        + (where != null ? " on " + where : " (" + e.getMessage() + ")")
+                        + ", so your last edit was not applied and the current settings stay in use. Fix it and save again.");
+            }
+            return;
+        }
+
+        if (onDisk.isEmpty()) {
+            reportBroken(state, "The config file is empty, so it was ignored and the current settings stay in use."
+                    + " Use /za config reset all for defaults.");
+            return;
+        }
+        int missing = defaultValues().size() - onDisk.size();
+        if (missing > MAX_MISSING_SETTINGS_TO_REPAIR) {
+            // Most likely a save that has not finished, or a file cut short. Applying it would turn
+            // every missing setting into its default, so keep what is in use and wait for a full file.
+            reportBroken(state, "The config file is missing " + missing + " settings, so it looks incomplete and was"
+                    + " not applied. The current settings stay in use. Save the full file again, or use"
+                    + " /za config reset <section> to restore defaults on purpose.");
+            return;
+        }
+
+        var loaded = config.getLoadedConfig();
+        CommentedConfig memory = loaded.config();
+        List<String> kept = new java.util.ArrayList<>();
+        fileNeedsRewrite |= missing > 0;
+        for (List<String> settingPath : defaultValues().keySet()) {
+            Object value = onDisk.get(settingPath);
+            if (value == null) {
+                kept.add(settingPath.get(settingPath.size() - 1) + " (missing)");
+            } else if (isAllowed(settingPath, value)) {
+                memory.set(settingPath, value);
+            } else {
+                // A wrong value keeps the one in use rather than silently turning into the default.
+                kept.add(settingPath.get(settingPath.size() - 1) + " (" + value + ")");
+                fileNeedsRewrite = true;
+            }
+        }
+        COMMON_SPEC.afterReload();
+        if (fileNeedsRewrite) {
+            loaded.save();
+            rememberFileState(path);
+        } else {
+            appliedState = state;
+        }
+        if (!kept.isEmpty()) {
+            String message = "Kept the current value for " + kept.size() + (kept.size() == 1 ? " setting" : " settings")
+                    + " that " + (kept.size() == 1 ? "was" : "were") + " missing or not allowed in the config file: "
+                    + String.join(", ", kept.subList(0, Math.min(5, kept.size())))
+                    + (kept.size() > 5 ? ", ..." : "") + ". Check the range in the setting's comment.";
+            LOGGER.warn("[ZombieApocalypse] {}", message);
+            notifyOperators(message);
+        }
+        ConfigGuard.fileEdited();
+    }
+
+    /** True when the spec accepts the value and it has the type the setting is read as. */
+    static boolean isAllowed(List<String> settingPath, Object value) {
+        if (!(COMMON_SPEC.getSpec().get(settingPath) instanceof ModConfigSpec.ValueSpec spec) || !spec.test(value)) {
+            return false;
+        }
+        Object defaultValue = DEFAULTS_BY_PATH.get().get(settingPath);
+        if (defaultValue instanceof Boolean) {
+            return value instanceof Boolean;
+        }
+        if (defaultValue instanceof Number) {
+            return value instanceof Number;
+        }
+        return true;
+    }
+
+    private static void reportBroken(FileState state, String message) {
+        if (!state.equals(reportedBrokenState)) {
+            reportedBrokenState = state;
+            LOGGER.warn("[ZombieApocalypse] {}", message);
+            notifyOperators(message);
+        }
     }
 
     /** Puts a setting back to its default value. */

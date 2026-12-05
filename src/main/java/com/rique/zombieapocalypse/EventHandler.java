@@ -375,6 +375,13 @@ public final class EventHandler {
         if (stats.consumePendingAdvancementReset(player.getUUID())) {
             ZombieKillAdvancements.clearMilestones(player);
         }
+        if (player.hasPermissions(2) || serverLevel.getServer().isSingleplayerOwner(player.getGameProfile())) {
+            String notice = ConfigRepair.takeNotice();
+            if (notice != null) {
+                player.sendSystemMessage(net.minecraft.network.chat.Component.literal("[Zombie Apocalypse] " + notice)
+                        .withStyle(net.minecraft.ChatFormatting.GOLD));
+            }
+        }
     }
 
     @SubscribeEvent
