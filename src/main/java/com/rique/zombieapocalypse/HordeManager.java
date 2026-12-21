@@ -202,7 +202,7 @@ public final class HordeManager {
             return BloodMoonTransition.NONE;
         }
 
-        if (state.getBloodMoonNightDay() == currentDay) {
+        if (!shouldEvaluateBloodMoon(currentDay, state.getBloodMoonNightDay(), state.isForcedBloodMoonPending())) {
             return BloodMoonTransition.NONE;
         }
 
@@ -229,12 +229,23 @@ public final class HordeManager {
         return BloodMoonTransition.STARTED;
     }
 
+    // Time commands can revisit a night that already had its random roll.
+    static boolean shouldEvaluateBloodMoon(long currentDay, long lastNight, boolean forced) {
+        return forced || lastNight != currentDay;
+    }
+
     /** Random blood moons can only roll from the start day on. Forced blood moons ignore this. */
     static boolean isBloodMoonDay(long currentDay, int startDay) {
         return currentDay >= Math.max(0, startDay);
     }
 
     static void stopSpawnEvents(ApocalypseWorldData state, long currentDay, long dayTime, boolean duskMode) {
+        endHordeState(state, currentDay, dayTime, duskMode);
+        state.setBloodMoonActive(false);
+        state.setForcedBloodMoonPending(false);
+    }
+
+    static void endHordeState(ApocalypseWorldData state, long currentDay, long dayTime, boolean duskMode) {
         if (state.isHordeActive()) {
             state.setHordeActive(false);
             if (shouldConsumeScheduledHordeRollAfterEnd(dayTime, duskMode)) {
@@ -242,8 +253,6 @@ public final class HordeManager {
             }
         }
         state.setHordeEndGameTime(0L);
-        state.setBloodMoonActive(false);
-        state.setForcedBloodMoonPending(false);
     }
 
     private static void sendTitleToAllPlayers(ServerLevel level, String title, String subtitle) {
@@ -437,8 +446,8 @@ public final class HordeManager {
     public static void stopHorde(ServerLevel level) {
         ServerLevel eventLevel = eventLevel(level);
         ApocalypseWorldData state = ApocalypseWorldData.get(eventLevel.getServer());
-        state.setHordeActive(false);
-        state.setHordeEndGameTime(0L);
+        long time = eventLevel.getDayTime();
+        endHordeState(state, time / 24000L, time % 24000L, Config.COMMON.hordeStartsAtDusk.get());
 
         if (Config.COMMON.enableDebugLogging.get()) {
             LOGGER.info("[ZombieApocalypse] Horde stopped by command");
