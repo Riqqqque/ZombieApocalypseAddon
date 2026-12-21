@@ -1,11 +1,101 @@
 package com.rique.zombieapocalypse;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
+import com.electronwill.nightconfig.toml.TomlParser;
+
 class ZombieBlockBreakerTest {
+
+    @Test
+    void existingWorldsKeepInstantBreakingAndNoAdditionalFilter() {
+        var defaults = Config.defaultValues();
+        assertEquals("", defaults.get(java.util.List.of("blockbreaking", "zombieBlockBreakingAllowedBlocks")));
+        assertEquals(0, defaults.get(java.util.List.of("blockbreaking", "zombieBlockBreakingDuration")));
+        var duration = Config.COMMON.zombieBlockBreakingDuration.getPath();
+        assertTrue(Config.isAllowed(duration, 0));
+        assertTrue(Config.isAllowed(duration, 1));
+        assertTrue(Config.isAllowed(duration, 72000));
+        assertFalse(Config.isAllowed(duration, -1));
+        assertFalse(Config.isAllowed(duration, 72001));
+    }
+
+    @Test
+    void correctingAnOldConfigAddsOnlySafeDefaultsAndKeepsCustomValues() {
+        var file = new TomlParser().parse("""
+                [blockbreaking]
+                enableZombieBlockBreaking = true
+                zombieBlockBreakingInterval = 173
+                zombieBlockBreakingMaxHardness = 2.25
+                [dayspawning]
+                daySpawnChance = 0.37
+                """);
+        Config.COMMON_SPEC.correct(file);
+        assertEquals(Boolean.TRUE, file.get("blockbreaking.enableZombieBlockBreaking"));
+        assertEquals(173, file.<Integer>get("blockbreaking.zombieBlockBreakingInterval").intValue());
+        assertEquals(2.25, file.<Double>get("blockbreaking.zombieBlockBreakingMaxHardness").doubleValue());
+        assertEquals(0.37, file.<Double>get("dayspawning.daySpawnChance").doubleValue());
+        assertEquals("", file.get("blockbreaking.zombieBlockBreakingAllowedBlocks"));
+        assertEquals(0, file.<Integer>get("blockbreaking.zombieBlockBreakingDuration").intValue());
+
+        file.set("blockbreaking.zombieBlockBreakingAllowedBlocks", "minecraft:glass,pack:planks");
+        file.set("blockbreaking.zombieBlockBreakingDuration", 61);
+        Config.COMMON_SPEC.correct(file);
+        assertEquals("minecraft:glass,pack:planks", file.get("blockbreaking.zombieBlockBreakingAllowedBlocks"));
+        assertEquals(61, file.<Integer>get("blockbreaking.zombieBlockBreakingDuration").intValue());
+    }
+
+    @Test
+    void onlyEmptyFiltersAllowAllAndMatchingUsesTheFullRegistryName() {
+        assertTrue(BreakingBlocks.parse("").allows("minecraft:dirt"));
+        for (String invalid : new String[] {", ,", "bad id", "missing:glass", "glass", "#minecraft:planks"}) {
+            assertFalse(BreakingBlocks.parse(invalid).allows("minecraft:glass"));
+        }
+        var filter = BreakingBlocks.parse(" minecraft:glass, minecraft:oak_planks , minecraft:glass,pack:glass ");
+        assertEquals(3, filter.ids().size());
+        assertTrue(filter.allows("minecraft:glass"));
+        assertTrue(filter.allows("minecraft:oak_planks"));
+        assertTrue(filter.allows("pack:glass"));
+        assertFalse(filter.allows("other:glass"));
+        assertFalse(filter.allows("minecraft:glass_pane"));
+        assertFalse(filter.allows("minecraft:dirt"));
+    }
+
+    @Test
+    void editsPreserveOtherEntriesAndRemovingTheLastRestoresDefaults() {
+        var filter = BreakingBlocks.parse("pack:missing");
+        String added = filter.edit("minecraft:glass", true);
+        assertEquals("pack:missing,minecraft:glass", added);
+        assertEquals("pack:missing", BreakingBlocks.parse(added).edit("minecraft:glass", false));
+        assertEquals("", filter.edit("pack:missing", false));
+        assertThrows(IllegalArgumentException.class, () -> filter.edit("pack:missing", true));
+        assertThrows(IllegalArgumentException.class, () -> filter.edit("minecraft:dirt", false));
+    }
+
+    @Test
+    void durationCountsWholeTicksFromTheSuccessfulAttempt() {
+        long start = 3_000_000_000L;
+        assertTrue(ZombieBlockBreaker.durationReached(start, start, 0));
+        for (int ticks : new int[] {1, 19, 20, 61, 72000}) {
+            assertFalse(ZombieBlockBreaker.durationReached(start, start + ticks - 1, ticks));
+            assertTrue(ZombieBlockBreaker.durationReached(start, start + ticks, ticks));
+        }
+    }
+
+    @Test
+    void progressCannotTransferAcrossGapsTargetsConfigChangesOrReplacements() {
+        assertTrue(ZombieBlockBreaker.canContinue(40, 41, 7, 7, true, true));
+        assertTrue(ZombieBlockBreaker.canContinue(40, 41, -1, -1, true, true));
+        assertFalse(ZombieBlockBreaker.canContinue(40, 42, 7, 7, true, true));
+        assertFalse(ZombieBlockBreaker.canContinue(40, 41, 7, 8, true, true));
+        assertFalse(ZombieBlockBreaker.canContinue(40, 41, 7, -1, true, true));
+        assertFalse(ZombieBlockBreaker.canContinue(40, 41, 7, 7, false, true));
+        assertFalse(ZombieBlockBreaker.canContinue(40, 41, 7, 7, true, false));
+    }
 
     @Test
     void blockBreakingStartsOnlyWhenEnabledAndDayReached() {

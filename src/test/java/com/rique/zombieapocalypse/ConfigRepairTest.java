@@ -44,6 +44,40 @@ class ConfigRepairTest {
     }
 
     @Test
+    void missingAndQuotedBlockListsNeedNoStartupRepair() {
+        String old = "[blockbreaking]\nenableZombieBlockBreaking = true\n";
+        assertNull(ConfigRepair.repair(old));
+        assertNull(ConfigRepair.repair(old + "zombieBlockBreakingAllowedBlocks = \"\""));
+        assertNull(ConfigRepair.repair(old + "zombieBlockBreakingAllowedBlocks = 'minecraft:glass, pack:planks'"));
+        assertNull(ConfigRepair.repair(old + "[other]\nzombieBlockBreakingAllowedBlocks = false"));
+    }
+
+    @Test
+    void unsafeBlockListsAreRestrictedAndBackedUpAtStartup(@TempDir Path dir) throws Exception {
+        Path config = dir.resolve("common.toml");
+        String key = "zombieBlockBreakingAllowedBlocks";
+        for (String value : List.of("minecraft:glass", "false", "73", "[\r\n 'minecraft:glass'\r\n]", "\"unfinished")) {
+            String text = "[blockbreaking] # siege\r\n\tenableZombieBlockBreaking = true\r\n\t" + key + " = " + value
+                    + "\r\n\tzombieBlockBreakingDuration = 80\r\n[other]\r\n" + key + " = false\r\n";
+            Files.writeString(config, text);
+            ConfigRepair.repairBeforeLoad(config);
+
+            assertEquals(text, Files.readString(dir.resolve("common.toml.broken")));
+            String saved = Files.readString(config);
+            CommentedConfig parsed = new TomlParser().parse(saved);
+            assertEquals("minecraft:air", parsed.get("blockbreaking." + key));
+            assertEquals(true, parsed.get("blockbreaking.enableZombieBlockBreaking"));
+            assertEquals(80, (int) parsed.<Integer>get("blockbreaking.zombieBlockBreakingDuration"));
+            assertEquals(false, parsed.get("other." + key));
+            assertNull(ConfigRepair.repair(saved));
+            String notice = ConfigRepair.takeNotice();
+            assertNotNull(notice);
+            assertTrue(notice.contains("line 3") && notice.contains("minecraft:air") && notice.contains("common.toml.broken"));
+            assertNull(ConfigRepair.takeNotice());
+        }
+    }
+
+    @Test
     void anUnquotedValueOnlyTurnsOffItsOwnLine() {
         String broken = FILE.replace("\"minecraft:cobblestone\"", "minecraft:cobblestone");
         ConfigRepair.Repair repair = ConfigRepair.repair(broken);

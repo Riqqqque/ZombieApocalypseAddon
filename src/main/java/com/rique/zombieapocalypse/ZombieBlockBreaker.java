@@ -1,11 +1,15 @@
 package com.rique.zombieapocalypse;
 
+import java.util.Map;
+import java.util.WeakHashMap;
+
 import org.slf4j.Logger;
 
 import com.mojang.logging.LogUtils;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
@@ -28,7 +32,47 @@ public final class ZombieBlockBreaker {
             Direction.EAST
     };
 
+    // Server thread only. A skipped tick (including unload or a tower action) cancels the attempt.
+    private static final Map<Zombie, Attempt> ATTEMPTS = new WeakHashMap<>();
+    private static String cachedIds;
+    private static BreakingBlocks cachedFilter;
+
+    private static final class Attempt {
+        final BlockPos pos;
+        final BlockState state;
+        final int targetId;
+        final Settings settings;
+        final long started;
+        long lastTick;
+
+        Attempt(BlockPos pos, BlockState state, int targetId, Settings settings, long started) {
+            this.pos = pos;
+            this.state = state;
+            this.targetId = targetId;
+            this.settings = settings;
+            this.started = started;
+            this.lastTick = started;
+        }
+    }
+
+    static void clearRuntimeState() {
+        ATTEMPTS.clear();
+        cachedIds = null;
+        cachedFilter = null;
+    }
+
+    private static BreakingBlocks filter() {
+        String ids = Config.COMMON.zombieBlockBreakingAllowedBlocks.get();
+        if (!ids.equals(cachedIds)) {
+            cachedFilter = BreakingBlocks.parse(ids);
+            cachedIds = ids;
+        }
+        return cachedFilter;
+    }
+
     private record Settings(
+            BreakingBlocks filter,
+            int duration,
             boolean debugLogging,
             double chance,
             int range,
@@ -43,6 +87,8 @@ public final class ZombieBlockBreaker {
 
         static Settings capture() {
             return new Settings(
+                    ZombieBlockBreaker.filter(),
+                    Config.COMMON.zombieBlockBreakingDuration.get(),
                     Config.COMMON.enableDebugLogging.get(),
                     ConfigValidator.probability(Config.COMMON.zombieBlockBreakingChance.get()),
                     Math.max(1, Config.COMMON.zombieBlockBreakingRange.get()),
@@ -61,6 +107,25 @@ public final class ZombieBlockBreaker {
     }
 
     public static boolean tick(Zombie zombie, DestroyPermission destroyPermission) {
+        Attempt attempt = ATTEMPTS.get(zombie);
+        boolean acted = tick(zombie, destroyPermission, attempt);
+        if (attempt != null && (!acted || durationReached(attempt.started, zombie.level().getGameTime(),
+                attempt.settings.duration()))) {
+            ATTEMPTS.remove(zombie);
+        }
+        return acted;
+    }
+
+    static boolean durationReached(long started, long now, int duration) {
+        return now - started >= duration;
+    }
+
+    static boolean canContinue(long lastTick, long now, int previousTarget, int currentTarget,
+            boolean sameSettings, boolean sameBlock) {
+        return now == lastTick + 1 && previousTarget == currentTarget && sameSettings && sameBlock;
+    }
+
+    private static boolean tick(Zombie zombie, DestroyPermission destroyPermission, Attempt attempt) {
         if (!(zombie.level() instanceof ServerLevel level) || !zombie.isAlive() || zombie.isNoAi()) {
             return false;
         }
@@ -73,7 +138,7 @@ public final class ZombieBlockBreaker {
         }
 
         long gameTime = level.getGameTime();
-        if (!isScheduledTick(gameTime, zombie.getId(), Config.COMMON.zombieBlockBreakingInterval.get())) {
+        if (attempt == null && !isScheduledTick(gameTime, zombie.getId(), Config.COMMON.zombieBlockBreakingInterval.get())) {
             return false;
         }
 
@@ -83,7 +148,7 @@ public final class ZombieBlockBreaker {
             return false;
         }
 
-        if (settings.chance() <= 0.0 || zombie.getRandom().nextDouble() >= settings.chance()) {
+        if (settings.chance() <= 0.0 || (attempt == null && zombie.getRandom().nextDouble() >= settings.chance())) {
             return false;
         }
 
@@ -92,9 +157,33 @@ public final class ZombieBlockBreaker {
             return false;
         }
 
-        BlockPos targetPos = findBreakTarget(level, zombie, target, settings, destroyPermission);
+        int targetId = target == null ? -1 : target.getId();
+        if (attempt != null && !canContinue(attempt.lastTick, gameTime, attempt.targetId, targetId,
+                settings.equals(attempt.settings), level.isLoaded(attempt.pos)
+                        && attempt.state == level.getBlockState(attempt.pos))) {
+            return false;
+        }
+        boolean waiting = attempt != null && !durationReached(attempt.started, gameTime, settings.duration());
+        // The loader hook can fire events. Do not fire it every tick during the countdown.
+        BlockPos targetPos = findBreakTarget(level, zombie, target, settings,
+                attempt == null ? destroyPermission : (world, pos, mob, respect) -> pos.equals(attempt.pos)
+                        && (waiting || destroyPermission.canDestroy(world, pos, mob, respect)));
         if (targetPos == null) {
             return false;
+        }
+
+        if (attempt != null) {
+            if (!attempt.pos.equals(targetPos) || attempt.state != level.getBlockState(targetPos)) {
+                return false;
+            }
+            if (waiting) {
+                attempt.lastTick = gameTime;
+                return true;
+            }
+        } else if (settings.duration() > 0) {
+            ATTEMPTS.put(zombie, new Attempt(targetPos, level.getBlockState(targetPos),
+                    targetId, settings, gameTime));
+            return true;
         }
 
         boolean destroyed = level.destroyBlock(targetPos, settings.dropBlocks(), zombie);
@@ -259,7 +348,8 @@ public final class ZombieBlockBreaker {
             return false;
         }
 
-        return destroyPermission.canDestroy(level, pos, zombie, settings.respectMobGriefing());
+        return destroyPermission.canDestroy(level, pos, zombie, settings.respectMobGriefing())
+                && state == level.getBlockState(pos);
     }
 
     static boolean isDoorProtected(boolean door, boolean respectDoorBreakingAbility, boolean zombieCanBreakDoors) {
@@ -267,6 +357,12 @@ public final class ZombieBlockBreaker {
     }
 
     private static boolean isAllowedBlockState(ServerLevel level, BlockPos pos, BlockState state, Settings settings) {
+        if (!settings.filter().unrestricted()) {
+            var id = level.registryAccess().registryOrThrow(Registries.BLOCK).getKey(state.getBlock());
+            if (id == null || !settings.filter().allows(id.toString())) {
+                return false;
+            }
+        }
         if (state.isAir() || !state.getFluidState().isEmpty()) {
             return false;
         }

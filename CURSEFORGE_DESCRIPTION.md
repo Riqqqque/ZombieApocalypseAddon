@@ -8,7 +8,8 @@ Zombie Apocalypse Addon adds custom zombie waves, hordes, blood moons, day-based
 
 - **Multiplayer:** install on the server only. Players can join without the mod.
 - **Singleplayer:** install on the client because singleplayer runs a local server.
-- **Current targets:** NeoForge 1.21.1, NeoForge 1.20.1, and Forge 1.20.1.
+- **Current targets:** NeoForge 26.1.2 and 1.21.1, plus NeoForge and Forge 1.20.1.
+- **Upgrading to 26.1.2:** Use Java 25 and NeoForge 26.1.2.130. Back up your world and config, replace the old jar, and test on a copy. To roll back, restore the original world, config and mods together.
 - **Commands:** anyone can read dashboards, help, stats, status pages, and current setting values. Changes require permission level 2.
 - **Config:** `config/zombieapocalypseaddon-common.toml`.
 - **Safe defaults:** block breaking, block placing, zombie towering, and animal hunting are off.
@@ -63,7 +64,7 @@ Most things players ask for are one command away:
 | Stop custom spawns during the day | `/za spawn daytime off` |
 | Have hordes arrive at dawn instead of nightfall | `/za events dusk off` (hordes arrive at dusk by default) |
 | Make the first day dangerous too | `/za spawn daylightstart 0` (day 0 is safe in daylight by default) |
-| Skip time without resetting the apocalypse day | `/time add 12000`, or `/za day set <day>`. Vanilla `/time set` resets the day counter to 0. |
+| Skip time without resetting the apocalypse day | Use `/za day set 7` to jump to day 7 and keep the current time of day. |
 | Make zombies jump in strength after every horde | `/za scaling steps 10` with `/za events interval 10` |
 | Get bigger waves as the days go on | `/za scaling extrazombies 4` |
 | Keep zombies getting stronger after the last scaling day | `/za scaling endless 1` (+1% strength per day, forever; `0` is off) |
@@ -77,7 +78,7 @@ Most things players ask for are one command away:
 | Let zombies break stone and ores | `/za breaking on`, then `/za breaking toolblocks on` and `/za breaking hardness 50` |
 | Have zombies hunt animals and grow stronger | `/za hunt on` |
 | Make tower zombies stand on each other instead of sitting | `/za towering pose stand` (`/za towering pose sit` goes back) |
-| Give zombies armor or weapons from another mod | Hold the item and run `/za gear add <tier>`, then `/za gear preview <tier>` |
+| Give zombies armor or weapons from another mod | For tier 1, hold the item and run `/za gear add 1`, then `/za gear preview 1`. |
 | Change how often zombie gear drops | `/za gear dropchance 0.25` (default `0.085`) |
 | Keep my settings for every new world | Nothing - the common config applies to all worlds automatically. |
 
@@ -142,14 +143,14 @@ This checks block light only. It does not disable daytime waves by itself; use `
 | Command | Purpose |
 |---|---|
 | `/za` | Show the main dashboard. |
-| `/za preset <casual\|standard\|hardcore>` | Apply a safe gameplay preset. |
+| `/za preset standard` | Apply the standard preset. You can also choose `casual` or `hardcore`. |
 | `/za config` | Show the config path and beginner sections. |
 | `/za help` or `/zhelp` | Show quick help and available topics. |
 | `/za spawn` | Show important custom-spawn settings. |
-| `/za spawn daytime <on\|off>` | Use `off` for permanent night-only custom waves. |
+| `/za spawn daytime on` | Use `off` for permanent night-only custom waves. |
 | `/za spawn status all` | Show every spawn-related toggle. |
 | `/za events` | Show horde and blood moon status. |
-| `/za events dusk <on\|off>` | Hordes arrive at dusk (default) or, with `off`, at dawn. |
+| `/za events dusk on` | Hordes arrive at dusk (default) or, with `off`, at dawn. |
 | `/za scaling` | Show day-based difficulty progress. |
 | `/za gear` | Show zombie gear tiers, today's tier odds, and the drop chance. |
 | `/za compatibility` | Show mixed-mod compatibility safeguards. |
@@ -223,7 +224,7 @@ Hordes can act as siege nights that make the world harder each time. This sends 
 /za placing events on
 ```
 
-`on` commands keep your other settings, so the order does not matter. Duration is in minutes of play; 10 lasts from dusk to about dawn. Blood moons count as event nights too, so use `/za bloodmoon off` if only the scheduled sieges should allow breaking and building. `/za towering events on` works the same way.
+`on` commands keep your other settings, so the order does not matter. A horde duration of 10 minutes lasts from dusk to about dawn. Blood moons count as event nights too, so use `/za bloodmoon off` if only the scheduled sieges should allow breaking and building. `/za towering events on` works the same way.
 
 ## Optional Base Pressure
 
@@ -234,6 +235,25 @@ Block breaking, block placing, and towering are independent and disabled by defa
 - Towering forms real moving passenger stacks when a raised target or genuinely blocked route makes climbing useful. Ordinary ground combat and normal player jumps do not trigger it. By default it grows only through the target's block Y level plus one, then moves one top rider at a time to a collision-free floor position after the target stays reachable on the ground. Optional jump attacks never inherit hit or knockback velocity. No blocks are placed or broken. Tower zombies ride each other and are drawn sitting by default; `/za towering pose stand` makes them stand on each other's heads instead. Standing towers can look slightly wobbly while they move.
 
 Administrators can use `on` to turn a feature on with their own settings (it waits for the feature's start day), `dayone` to also start it today, and `off` at any time. `events on` (for example `/za breaking events on`) also lets a feature run during hordes and blood moons before its start day. The older `dayone` aliases remain supported.
+
+### Choose which blocks zombies can break
+
+With block breaking off and the list empty, run these commands to let zombies break only glass and oak planks.
+
+```text
+/za breaking blocks add minecraft:glass
+/za breaking blocks add minecraft:oak_planks
+/za breaking duration 60
+/za breaking on
+```
+
+Each ID matches one block. Glass panes and other plank types need their own entries. Hardness limits, protected blocks and other safety checks still apply.
+
+Use `/za breaking blocks list` to see the saved IDs and `/za breaking blocks remove <namespace:id>` to remove one. **Removing the last ID or running `/za breaking blocks clear` lets zombies break any otherwise eligible block.** Use `/za breaking off` to stop breaking altogether.
+
+The interval controls how often a zombie can try. The game checks the chance once at the start. The zombie must then keep targeting the same block for the full duration. At 20 ticks per second, a duration of 60 ticks means three seconds. `/za breaking duration <ticks>` accepts 0–72000. The default of 0 breaks the block immediately on a successful attempt.
+
+### Tower controls
 
 Tower controls include `/za towering stacksize <count>` (`0` means no count cap), `/za towering maxperplayer <count>`, `/za towering dynamic <on|off>`, `/za towering offset <blocks>`, `/za towering smartdismount <on|off>`, `/za towering pace <ticks>`, and optional jump controls. Mounting and dismounting use loader-correct rider positions and reject blocked spaces instead of putting zombies inside floors or ceilings. `/za towering unlimited` removes both count and height caps and disables automatic collapse; very tall passenger chains can affect server performance.
 

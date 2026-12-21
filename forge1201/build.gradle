@@ -88,8 +88,14 @@ sourceSets {
         }
     }
     test {
+        // Legacy ModDev adds mapped game and loader dependencies to main only.
+        compileClasspath += sourceSets.main.compileClasspath
+        runtimeClasspath += sourceSets.main.runtimeClasspath
         java {
-            setSrcDirs([])
+            setSrcDirs(['../src/test/java'])
+            include 'com/rique/zombieapocalypse/ZombieBlockBreakerTest.java'
+            include 'com/rique/zombieapocalypse/ConfigRepairTest.java'
+            include 'com/rique/zombieapocalypse/commands/CommandTreeTest.java'
         }
     }
 }
@@ -172,11 +178,8 @@ tasks.withType(JavaCompile).configureEach {
 }
 
 tasks.named('test', Test).configure {
-    enabled = false
-}
-
-tasks.named('compileTestJava', JavaCompile).configure {
-    enabled = false
+    useJUnitPlatform()
+    maxParallelForks = 1
 }
 
 idea {

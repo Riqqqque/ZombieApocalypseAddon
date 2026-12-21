@@ -150,6 +150,7 @@ public final class EventHandler {
         SUN_BURN_CANDIDATES.clear();
         lastWarnedMinSpawnDistance = Integer.MIN_VALUE;
         lastWarnedSpawnRange = Integer.MIN_VALUE;
+        ZombieBlockBreaker.clearRuntimeState();
         ZombieBlockPlacer.clearRuntimeState();
         ZombieTowering.clearRuntimeState();
         ZombieHunt.clearRuntimeState();

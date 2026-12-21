@@ -12,6 +12,7 @@ import java.util.regex.Pattern;
 
 import org.slf4j.Logger;
 
+import com.electronwill.nightconfig.core.CommentedConfig;
 import com.electronwill.nightconfig.toml.TomlParser;
 import com.mojang.logging.LogUtils;
 
@@ -28,6 +29,12 @@ public final class ConfigRepair {
     static final String MARKER = "# Turned off by Zombie Apocalypse because it is not valid TOML: ";
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final int MAX_LINES_SHOWN = 3;
+    private static final String BREAK_LIST = "zombieBlockBreakingAllowedBlocks";
+    private static final String BREAK_PATH = "blockbreaking." + BREAK_LIST;
+    private static final Pattern BREAK_SECTION = Pattern.compile(
+            "^\\[\\s*(?:blockbreaking|\"blockbreaking\"|'blockbreaking')\\s*\\]\\s*(?:#.*)?$");
+    private static final Pattern BREAK_KEY = Pattern.compile(
+            "^(?:" + BREAK_LIST + "|\"" + BREAK_LIST + "\"|'" + BREAK_LIST + "')(?:\\s|=|＝|:|$)");
     private static final Pattern NEW_STATEMENT = Pattern.compile("^\\s*(\\[\\s*[A-Za-z_]|[A-Za-z_][A-Za-z0-9_.-]*\\s*=)");
 
     private static volatile String pendingNotice;
@@ -36,7 +43,7 @@ public final class ConfigRepair {
     }
 
     /** The repaired text and the 1-based numbers of the lines that were turned off. */
-    record Repair(String text, List<Integer> disabledLines, List<String> disabledText) {
+    record Repair(String text, List<Integer> disabledLines, List<String> disabledText, boolean restrictedBreaking) {
     }
 
     /**
@@ -114,6 +121,11 @@ public final class ConfigRepair {
     }
 
     static String describe(Repair repair, String brokenFileName) {
+        if (repair.restrictedBreaking()) {
+            return "Invalid config at " + lineList(repair) + ". Zombie block breaking is restricted to minecraft:air"
+                    + " until you set " + BREAK_LIST + " to a quoted, comma-separated list of block IDs."
+                    + " The original file was saved as " + brokenFileName + ".";
+        }
         return "The config file had a syntax error, so " + lineList(repair)
                 + (repair.disabledLines().size() == 1 ? " was" : " were")
                 + " left out and every other setting loaded normally. Settings on those lines are back at their"
@@ -121,14 +133,15 @@ public final class ConfigRepair {
     }
 
     /**
-     * Returns null when the text already parses, or when turning off whole lines does not make it
-     * parse (the loader's own handling then applies).
+     * Missing block lists are normal on upgrade. An invalid list must never be corrected to
+     * an empty string, which would let zombies break every otherwise eligible block.
      */
     static Repair repair(String text) {
         if (text.startsWith("﻿")) {
             text = text.substring(1);
         }
-        if (parses(text)) {
+        CommentedConfig parsed = parse(text);
+        if (parsed != null && (!parsed.contains(BREAK_PATH) || parsed.get(BREAK_PATH) instanceof String)) {
             return null;
         }
         String newline = text.contains("\r\n") ? "\r\n" : "\n";
@@ -138,12 +151,15 @@ public final class ConfigRepair {
         // Most typos break a line on its own. Duplicate keys and broken headers only show up in
         // context, so anything left is found by adding statements back one at a time.
         List<int[]> disabled = new ArrayList<>();
-        for (int[] statement : statements) {
-            if (!parses(join(lines, statement))) {
-                disabled.add(statement);
+        if (parsed == null) {
+            for (int[] statement : statements) {
+                if (!parses(join(lines, statement))) {
+                    disabled.add(statement);
+                }
             }
+            parsed = parse(render(lines, disabled, newline));
         }
-        if (!parses(render(lines, disabled, newline))) {
+        if (parsed == null) {
             disabled.clear();
             StringBuilder accepted = new StringBuilder();
             for (int[] statement : statements) {
@@ -155,12 +171,34 @@ public final class ConfigRepair {
                     disabled.add(statement);
                 }
             }
+            parsed = parse(render(lines, disabled, newline));
         }
-        String repaired = render(lines, disabled, newline);
+        if (parsed == null) {
+            return null;
+        }
+        int restrictAfter = -1;
+        if (!(parsed.get(BREAK_PATH) instanceof String)) {
+            boolean inBreaking = false;
+            for (int[] statement : statements) {
+                String first = lines.get(statement[0]).strip();
+                if (first.startsWith("[")) {
+                    inBreaking = BREAK_SECTION.matcher(first).matches();
+                } else if (inBreaking && BREAK_KEY.matcher(first).find()) {
+                    if (!disabled.contains(statement)) {
+                        disabled.add(statement);
+                    }
+                    if (restrictAfter < 0) {
+                        restrictAfter = statement[1];
+                    }
+                }
+            }
+        }
+        String repaired = render(lines, disabled, newline, restrictAfter);
         if (!repaired.endsWith("\n")) {
             repaired += newline;
         }
-        if (disabled.isEmpty() || !parses(repaired)) {
+        CommentedConfig checked = parse(repaired);
+        if (disabled.isEmpty() || checked == null || (restrictAfter >= 0 && !"minecraft:air".equals(checked.get(BREAK_PATH)))) {
             return null;
         }
 
@@ -170,7 +208,7 @@ public final class ConfigRepair {
             numbers.add(statement[0] + 1);
             shown.add(lines.get(statement[0]));
         }
-        return new Repair(repaired, List.copyOf(numbers), List.copyOf(shown));
+        return new Repair(repaired, List.copyOf(numbers), List.copyOf(shown), restrictAfter >= 0);
     }
 
     /** Groups lines into statements: [first line, last line]. Comments and blank lines are skipped. */
@@ -230,22 +268,34 @@ public final class ConfigRepair {
     }
 
     private static String render(List<String> lines, List<int[]> disabled, String newline) {
+        return render(lines, disabled, newline, -1);
+    }
+
+    private static String render(List<String> lines, List<int[]> disabled, String newline, int restrictAfter) {
         List<String> out = new ArrayList<>(lines);
         for (int[] statement : disabled) {
+            String marker = statement[1] == restrictAfter
+                    ? "# Invalid block list. Use a quoted string of block IDs: " : MARKER;
             for (int line = statement[0]; line <= statement[1]; line++) {
-                out.set(line, MARKER + lines.get(line));
+                out.set(line, marker + lines.get(line));
             }
+        }
+        if (restrictAfter >= 0) {
+            out.add(restrictAfter + 1, BREAK_LIST + " = \"minecraft:air\"");
         }
         return String.join(newline, out);
     }
 
     static boolean parses(String text) {
+        return parse(text) != null;
+    }
+
+    private static CommentedConfig parse(String text) {
         try {
             // NightConfig cannot parse a table header at the very end without a newline after it.
-            new TomlParser().parse(text + "\n");
-            return true;
+            return new TomlParser().parse(text + "\n");
         } catch (RuntimeException e) {
-            return false;
+            return null;
         }
     }
 

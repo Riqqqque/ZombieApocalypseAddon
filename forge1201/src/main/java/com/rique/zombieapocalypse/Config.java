@@ -83,8 +83,17 @@ public final class Config {
         }
     }
 
-    private static synchronized void applyChanges(Map<List<String>, Object> changes) {
-        if (changes.isEmpty()) {
+    public static void editBreakingBlocks(java.util.function.UnaryOperator<String> edit) {
+        applyChanges(new LinkedHashMap<>(), edit);
+    }
+
+    private static void applyChanges(Map<List<String>, Object> changes) {
+        applyChanges(changes, null);
+    }
+
+    private static synchronized void applyChanges(Map<List<String>, Object> changes,
+            java.util.function.UnaryOperator<String> blockEdit) {
+        if (changes.isEmpty() && blockEdit == null) {
             return;
         }
 
@@ -125,6 +134,11 @@ public final class Config {
         if (diskHasEdits) {
             COMMON_SPEC.setConfig(file);
             ConfigGuard.fileEdited();
+        }
+        // Merge list edits only after adopting any hand edit still waiting for the watcher.
+        if (blockEdit != null) {
+            var setting = COMMON.zombieBlockBreakingAllowedBlocks;
+            changes.put(setting.getPath(), blockEdit.apply(setting.get()));
         }
         changes.forEach(file::set);
         writeAtomically(file, path);
@@ -380,6 +394,9 @@ public final class Config {
         for (List<String> settingPath : defaultValues().keySet()) {
             Object raw = file.get(settingPath);
             Object value = normalize(settingPath, raw);
+            if (settingPath.equals(COMMON.zombieBlockBreakingAllowedBlocks.getPath()) && !(value instanceof String)) {
+                value = COMMON.zombieBlockBreakingAllowedBlocks.get();
+            }
             if (value != raw) {
                 file.set(settingPath, value);
                 normalized = true;
@@ -536,6 +553,8 @@ public final class Config {
         public final ForgeConfigSpec.IntValue zombieBlockBreakingStartDay;
         public final ForgeConfigSpec.BooleanValue zombieBlockBreakingDuringEvents;
         public final ForgeConfigSpec.IntValue zombieBlockBreakingInterval;
+        public final ForgeConfigSpec.IntValue zombieBlockBreakingDuration;
+        public final ForgeConfigSpec.ConfigValue<String> zombieBlockBreakingAllowedBlocks;
         public final ForgeConfigSpec.DoubleValue zombieBlockBreakingChance;
         public final ForgeConfigSpec.IntValue zombieBlockBreakingRange;
         public final ForgeConfigSpec.DoubleValue zombieBlockBreakingMaxHardness;
@@ -1094,6 +1113,15 @@ public final class Config {
                             "Default 100 = each zombie checks at most once every 5 seconds.",
                             "Lower values feel more aggressive but cost more CPU on crowded servers.")
                     .defineInRange("zombieBlockBreakingInterval", 100, 20, 72000);
+
+            zombieBlockBreakingDuration = builder
+                    .comment("Continuous ticks needed after a successful attempt. 20 ticks = 1 second. 0 breaks immediately.")
+                    .defineInRange("zombieBlockBreakingDuration", 0, 0, 72000);
+
+            zombieBlockBreakingAllowedBlocks = builder
+                    .comment("Comma-separated exact block IDs, for example minecraft:glass,minecraft:oak_planks.",
+                            "Empty allows all otherwise eligible blocks. Other protections always apply.")
+                    .define("zombieBlockBreakingAllowedBlocks", "");
 
             zombieBlockBreakingChance = builder
                     .comment(

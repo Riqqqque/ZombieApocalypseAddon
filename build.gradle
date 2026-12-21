@@ -200,6 +200,9 @@ tasks.withType(JavaCompile).configureEach {
 
 tasks.named('test', Test).configure {
     useJUnitPlatform()
+    // Restore the two wiki references along with cached test results after clean.
+    outputs.files(layout.buildDirectory.file('docs/command-tree.txt'),
+            layout.buildDirectory.file('docs/Config-Reference.md'))
 }
 
 tasks.named('build').configure {

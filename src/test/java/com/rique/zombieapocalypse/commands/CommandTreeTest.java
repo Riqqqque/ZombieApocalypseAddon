@@ -111,6 +111,9 @@ class CommandTreeTest {
         assertPublic("zstats");
         assertPublic("zscaling");
         assertPublic("zblockbreak");
+        assertPublic("zblockbreak", "blocks");
+        assertPublic("zblockbreak", "blocks", "list");
+        assertPublic("zblockbreak", "duration");
         assertPublic("zblockplace");
         assertPublic("ztower");
         assertPublic("zattr");
@@ -162,6 +165,11 @@ class CommandTreeTest {
         assertAdmin("ztower", "events", "state");
         assertAdmin("zstats", "clear");
         assertAdmin("zblockbreak", "dayone");
+        assertAdmin("zblockbreak", "blocks", "add");
+        assertAdmin("zblockbreak", "blocks", "remove");
+        assertAdmin("zblockbreak", "blocks", "clear");
+        assertAdmin("zblockbreak", "duration", "ticks");
+        assertIntegerRange(0, 72000, "zblockbreak", "duration", "ticks");
         assertAdmin("zblockplace", "block", "id");
         assertAdmin("ztower", "enabled", "state");
         assertAdmin("ztower", "unlimited");

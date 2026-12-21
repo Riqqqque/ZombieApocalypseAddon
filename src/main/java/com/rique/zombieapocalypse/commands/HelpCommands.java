@@ -143,6 +143,9 @@ public final class HelpCommands {
         CommandUtil.feedback(source,
                 "Base-pressure commands (all OFF by default):\n"
                         + "/za breaking [on|off|status] - let zombies damage allowed blocks\n"
+                        + "/za breaking blocks add|remove <id> - choose exact IDs such as minecraft:glass\n"
+                        + "/za breaking blocks list|clear - an empty list allows all eligible blocks\n"
+                        + "/za breaking duration <ticks> - time on one block after a successful roll (0 = instant)\n"
                         + "/za placing [on|off|status] - let zombies build limited steps and bridges\n"
                         + "/za towering [on|off|status] - let zombie crowds form smart moving stacks\n"
                         + "/za towering unlimited - remove the count and height caps and turn off smart dismount and jumping (use carefully)\n"

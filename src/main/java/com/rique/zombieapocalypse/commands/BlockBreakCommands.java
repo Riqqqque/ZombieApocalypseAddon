@@ -4,6 +4,13 @@ import com.mojang.brigadier.CommandDispatcher;
 
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.arguments.ResourceLocationArgument;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.block.Blocks;
+
+import com.rique.zombieapocalypse.BreakingBlocks;
 
 import com.rique.zombieapocalypse.Config;
 import com.rique.zombieapocalypse.ConfigLimits;
@@ -46,6 +53,29 @@ public final class BlockBreakCommands {
                 .then(CommandUtil.toggleSetting("events", Config.COMMON.zombieBlockBreakingDuringEvents::get,
                         value -> Config.set(Config.COMMON.zombieBlockBreakingDuringEvents, value),
                         "Zombie block breaking during hordes and blood moons before the start day"))
+                .then(Commands.literal("blocks")
+                        .executes(context -> showBlocks(context.getSource()))
+                        .then(Commands.literal("list").executes(context -> showBlocks(context.getSource())))
+                        .then(CommandUtil.admin(Commands.literal("add")
+                                .then(Commands.argument("block", ResourceLocationArgument.id())
+                                        .suggests((context, builder) -> SharedSuggestionProvider.suggestResource(
+                                                context.getSource().registryAccess().registryOrThrow(Registries.BLOCK).keySet(),
+                                                builder))
+                                        .executes(context -> editBlocks(context.getSource(),
+                                                ResourceLocationArgument.getId(context, "block"), true)))))
+                        .then(CommandUtil.admin(Commands.literal("remove")
+                                .then(Commands.argument("block", ResourceLocationArgument.id())
+                                        .suggests((context, builder) -> SharedSuggestionProvider.suggest(
+                                                blocks().ids(), builder))
+                                        .executes(context -> editBlocks(context.getSource(),
+                                                ResourceLocationArgument.getId(context, "block"), false)))))
+                        .then(CommandUtil.admin(Commands.literal("clear")
+                                .executes(context -> saveBlocks(context.getSource(), ignored -> "")))))
+                .then(CommandUtil.intSetting("duration", "ticks", 0, 72000,
+                        Config.COMMON.zombieBlockBreakingDuration::get,
+                        value -> Config.set(Config.COMMON.zombieBlockBreakingDuration, value),
+                        value -> "Zombie block breaking duration: " + duration(value),
+                        0, 20, 40, 60, 100, 200))
                 .then(CommandUtil.intSetting("interval", "ticks", 20, 72000,
                         Config.COMMON.zombieBlockBreakingInterval::get,
                         value -> Config.set(Config.COMMON.zombieBlockBreakingInterval, value),
@@ -82,6 +112,36 @@ public final class BlockBreakCommands {
                         value -> Config.set(Config.COMMON.zombieBlockBreakingAllowLightBlocks, value), "Allow light-emitting blocks")));
     }
 
+    private static String duration(int ticks) {
+        return ticks == 0 ? "instant" : CommandUtil.ticks(ticks);
+    }
+
+    private static BreakingBlocks blocks() {
+        return BreakingBlocks.parse(Config.COMMON.zombieBlockBreakingAllowedBlocks.get());
+    }
+
+    private static int showBlocks(CommandSourceStack source) {
+        CommandUtil.feedback(source, "Allowed blocks: " + blocks().describe(), false);
+        return 1;
+    }
+
+    private static int editBlocks(CommandSourceStack source, ResourceLocation id, boolean add) {
+        var registry = source.registryAccess().registryOrThrow(Registries.BLOCK);
+        if (add && (!registry.containsKey(id) || registry.get(id) == Blocks.AIR)) {
+            CommandUtil.failure(source, "Choose a registered block other than air: " + id);
+            return 0;
+        }
+        return saveBlocks(source, value -> BreakingBlocks.parse(value).edit(id.toString(), add));
+    }
+
+    private static int saveBlocks(CommandSourceStack source, java.util.function.UnaryOperator<String> edit) {
+        if (!CommandUtil.applied(source, () -> Config.editBreakingBlocks(edit))) {
+            return 0;
+        }
+        CommandUtil.feedback(source, "Allowed blocks: " + blocks().describe(), true);
+        return 1;
+    }
+
     private static int setEnabled(CommandSourceStack source, boolean enabled, boolean startNow) {
         if (!enabled) {
             return CommandUtil.turnOff(source, "Zombie block breaking",
@@ -108,6 +168,8 @@ public final class BlockBreakCommands {
                 .append(", start day ").append(startDay).append(")\n");
         status.append("Also during hordes and blood moons: ").append(CommandUtil.onOff(duringEvents)).append('\n');
         status.append("Interval: ").append(CommandUtil.ticks(Config.COMMON.zombieBlockBreakingInterval.get())).append('\n');
+        status.append("Duration: ").append(duration(Config.COMMON.zombieBlockBreakingDuration.get())).append('\n');
+        status.append("Allowed blocks: ").append(blocks().describe()).append('\n');
         status.append("Chance: ").append(CommandUtil.percent(Config.COMMON.zombieBlockBreakingChance.get())).append('\n');
         status.append("Range: ")
                 .append(CommandUtil.count(Config.COMMON.zombieBlockBreakingRange.get(), "block")).append('\n');
