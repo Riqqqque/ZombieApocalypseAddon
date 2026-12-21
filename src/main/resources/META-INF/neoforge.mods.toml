@@ -1,16 +1,13 @@
-modLoader="javafml"
-loaderVersion="${loader_version_range}"
 license="${mod_license}"
 
 [[mods]]
 modId="${mod_id}"
 version="${mod_version}"
 displayName="${mod_name}"
-logoFile="zombielogo.png"
+iconFile="zombielogo.png"
 authors="Rique"
-displayTest="IGNORE_SERVER_VERSION"
 description='''
-A server-side configurable zombie apocalypse gameplay addon for NeoForge 1.21.1.
+A configurable server-side zombie apocalypse addon for Minecraft 26.1.2 on NeoForge.
 
 Install this on the server. Clients do not need the mod to join.
 
@@ -31,7 +28,7 @@ Use /za help for topic-based command help. Existing detailed commands remain ava
 [[dependencies.${mod_id}]]
 modId="neoforge"
 type="required"
-versionRange="${neo_version_range}"
+versionRange="[${neo_version},)"
 ordering="NONE"
 side="BOTH"
 

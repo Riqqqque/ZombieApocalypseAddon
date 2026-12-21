@@ -2,7 +2,7 @@ package com.rique.zombieapocalypse;
 
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 public final class ZombieClassMobs {
 
@@ -17,7 +17,7 @@ public final class ZombieClassMobs {
         return ZombieCompatibility.isZombieClass(type);
     }
 
-    static boolean isZombieClass(ResourceLocation typeId) {
+    static boolean isZombieClass(Identifier typeId) {
         String namespace = typeId.getNamespace();
         String path = typeId.getPath();
         return "minecraft".equals(namespace)

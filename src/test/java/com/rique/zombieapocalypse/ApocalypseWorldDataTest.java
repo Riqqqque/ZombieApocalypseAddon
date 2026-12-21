@@ -3,12 +3,76 @@ package com.rique.zombieapocalypse;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import net.minecraft.core.RegistryAccess;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.NbtOps;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.datafix.DataFixers;
+import net.minecraft.world.level.storage.SavedDataStorage;
 
 class ApocalypseWorldDataTest {
+
+    @Test
+    void migratesLegacyFileWithoutOverwritingEitherCopy(@TempDir Path folder) throws IOException {
+        Identifier id = Identifier.fromNamespaceAndPath("zombieapocalypseaddon", "world_state");
+        Path legacy = folder.resolve("zombieapocalypseaddon_world_state.dat");
+        assertNull(ApocalypseWorldData.readLegacy(folder, id));
+
+        CompoundTag root = new CompoundTag();
+        NbtIo.writeCompressed(root, legacy);
+        assertThrows(UncheckedIOException.class, () -> ApocalypseWorldData.readLegacy(folder, id));
+
+        CompoundTag events = new CompoundTag();
+        events.putBoolean("hordeActive", true);
+        events.putLong("hordeEndGameTime", 98765L);
+        root.put("data", events);
+        NbtIo.writeCompressed(root, legacy);
+        ApocalypseWorldData migrated = ApocalypseWorldData.load(ApocalypseWorldData.readLegacy(folder, id));
+        assertTrue(migrated.isHordeActive());
+        assertEquals(98765L, migrated.getHordeEndGameTime());
+        assertEquals(-1L, migrated.getLastHordeRollDay());
+        assertTrue(Files.exists(legacy));
+
+        Path current = Files.createDirectory(folder.resolve("zombieapocalypseaddon")).resolve("world_state.dat");
+        Files.createFile(current);
+        assertThrows(IllegalStateException.class, () -> ApocalypseWorldData.readLegacy(folder, id));
+        assertEquals(0, Files.size(current));
+    }
+
+    @Test
+    void savesConvertedDataOnceAndPrefersNewStateOnRestart(@TempDir Path folder) throws IOException {
+        Path original = folder.resolve("zombieapocalypseaddon_world_state.dat");
+        CompoundTag events = new CompoundTag();
+        events.putLong("lastHordeRollDay", 21L);
+        CompoundTag root = new CompoundTag();
+        root.put("data", events);
+        NbtIo.writeCompressed(root, original);
+        var fixer = DataFixers.getDataFixer();
+        try (var storage = new SavedDataStorage(null, folder, fixer, RegistryAccess.EMPTY)) {
+            var world = ApocalypseWorldData.getGlobal(storage, folder, ApocalypseWorldData.TYPE, ApocalypseWorldData::load);
+            assertEquals(21L, world.getLastHordeRollDay());
+            storage.saveAndJoin();
+            assertTrue(Files.isRegularFile(folder.resolve("zombieapocalypseaddon/world_state.dat")));
+            world.setLastHordeRollDay(45L);
+        }
+        try (var storage = new SavedDataStorage(null, folder, fixer, RegistryAccess.EMPTY)) {
+            var world = ApocalypseWorldData.getGlobal(storage, folder, ApocalypseWorldData.TYPE, ApocalypseWorldData::load);
+            assertEquals(45L, world.getLastHordeRollDay());
+        }
+        assertTrue(Files.isRegularFile(original));
+    }
 
     @Test
     void resetEventScheduleStateClearsActiveAndPendingEventFlags() {
@@ -44,7 +108,8 @@ class ApocalypseWorldDataTest {
         original.setForcedBloodMoonPending(true);
         original.setLastDayAnnouncementDay(4L);
 
-        ApocalypseWorldData loaded = ApocalypseWorldData.load(original.save(new CompoundTag(), null), null);
+        ApocalypseWorldData loaded = ApocalypseWorldData.CODEC.parse(NbtOps.INSTANCE,
+                ApocalypseWorldData.CODEC.encodeStart(NbtOps.INSTANCE, original).getOrThrow()).getOrThrow();
 
         assertTrue(loaded.isHordeActive());
         assertEquals(123456L, loaded.getHordeEndGameTime());
@@ -57,7 +122,7 @@ class ApocalypseWorldDataTest {
 
     @Test
     void loadAppliesDefaultsForMissingAndLegacyKeys() {
-        ApocalypseWorldData loaded = ApocalypseWorldData.load(new CompoundTag(), null);
+        ApocalypseWorldData loaded = ApocalypseWorldData.load(new CompoundTag());
 
         assertFalse(loaded.isHordeActive());
         assertEquals(0L, loaded.getHordeEndGameTime());
@@ -79,7 +144,7 @@ class ApocalypseWorldDataTest {
         tag.putString("forcedBloodMoonPending", "yes");
         tag.putString("lastDayAnnouncementDay", "not-a-number");
 
-        ApocalypseWorldData loaded = ApocalypseWorldData.load(tag, null);
+        ApocalypseWorldData loaded = ApocalypseWorldData.load(tag);
 
         assertFalse(loaded.isHordeActive());
         assertEquals(0L, loaded.getHordeEndGameTime());

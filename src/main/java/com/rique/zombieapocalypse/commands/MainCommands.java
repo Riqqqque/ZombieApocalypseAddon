@@ -210,7 +210,7 @@ public final class MainCommands {
         boolean daytimeSpawningEnabled = Config.COMMON.enableDaytimeSpawning.get();
         boolean hordeScheduledAvailable = spawningEnabled
                 && (daytimeSpawningEnabled || Config.COMMON.hordeStartsAtDusk.get());
-        boolean hordeWavesNow = spawningEnabled && (daytimeSpawningEnabled || !level.isDay());
+        boolean hordeWavesNow = spawningEnabled && (daytimeSpawningEnabled || !level.isBrightOutside());
         int daylightStart = Config.COMMON.daylightSpawnStartDay.get();
         int lightLimit = Config.COMMON.maxBlockLightForSpawning.get();
 

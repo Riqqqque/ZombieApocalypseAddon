@@ -14,17 +14,18 @@ import org.slf4j.Logger;
 import com.mojang.logging.LogUtils;
 
 import net.minecraft.core.Registry;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.item.Equipable;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemUseAnimation;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.ShieldItem;
-import net.minecraft.world.item.UseAnim;
+import net.minecraft.world.item.equipment.Equippable;
 
 /**
  * Chooses the armor and weapons that day scaling gives zombie-class mobs.
@@ -148,7 +149,7 @@ public final class ZombieGear {
     }
 
     private static Registry<Item> items(Mob zombie) {
-        return zombie.level().registryAccess().registryOrThrow(Registries.ITEM);
+        return zombie.level().registryAccess().lookupOrThrow(Registries.ITEM);
     }
 
     static boolean shouldEquipSlot(boolean slotEmpty, boolean preserveExisting) {
@@ -249,11 +250,11 @@ public final class ZombieGear {
         if (id == null) {
             return Lookup.failed(entry == null ? "" : entry.trim(), "not a valid item ID");
         }
-        ResourceLocation location = ResourceLocation.tryParse(id);
+        Identifier location = Identifier.tryParse(id);
         if (location == null || !items.containsKey(location)) {
             return Lookup.failed(id, "not installed");
         }
-        Item item = items.get(location);
+        Item item = items.getValue(location);
         if (item == Items.AIR) {
             return Lookup.failed(id, "not an item");
         }
@@ -271,13 +272,13 @@ public final class ZombieGear {
     public static EquipmentSlot gearSlot(ItemStack stack) {
         if (stack.isEmpty()
                 || stack.getItem() instanceof ShieldItem
-                || stack.getUseAnimation() == UseAnim.BLOCK) {
+                || stack.getUseAnimation() == ItemUseAnimation.BLOCK) {
             return null;
         }
         EquipmentSlot slot = stack.getEquipmentSlot();
         if (slot == null) {
-            Equipable equipable = Equipable.get(stack);
-            slot = equipable != null ? equipable.getEquipmentSlot() : EquipmentSlot.MAINHAND;
+            Equippable equipable = stack.get(DataComponents.EQUIPPABLE);
+            slot = equipable != null ? equipable.slot() : EquipmentSlot.MAINHAND;
         }
         return switch (slot) {
             case HEAD, CHEST, LEGS, FEET, MAINHAND -> slot;
@@ -309,7 +310,7 @@ public final class ZombieGear {
         if (trimmed.isEmpty()) {
             return null;
         }
-        ResourceLocation id = ResourceLocation.tryParse(trimmed);
+        Identifier id = Identifier.tryParse(trimmed);
         return id == null ? null : id.toString();
     }
 

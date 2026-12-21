@@ -58,7 +58,11 @@ final class CommandUtil {
     }
 
     static <T extends ArgumentBuilder<CommandSourceStack, T>> T admin(T node) {
-        return node.requires(source -> source != null && source.hasPermission(2));
+        return node.requires(CommandUtil::canManage);
+    }
+
+    static boolean canManage(CommandSourceStack source) {
+        return source != null && Commands.hasPermission(Commands.LEVEL_GAMEMASTERS).test(source);
     }
 
     static RequiredArgumentBuilder<CommandSourceStack, String> toggleArgument(String name) {

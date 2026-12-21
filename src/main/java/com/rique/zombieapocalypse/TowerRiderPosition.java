@@ -1,6 +1,6 @@
 package com.rique.zombieapocalypse;
 
-import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.phys.Vec3;
 
 final class TowerRiderPosition {

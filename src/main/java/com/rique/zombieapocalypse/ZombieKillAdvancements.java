@@ -1,7 +1,7 @@
 package com.rique.zombieapocalypse;
 
 import net.minecraft.advancements.AdvancementHolder;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.ServerAdvancementManager;
 import net.minecraft.server.level.ServerPlayer;
 
@@ -25,18 +25,14 @@ public final class ZombieKillAdvancements {
             return;
         }
 
-        if (player.getServer() == null) {
-            return;
-        }
-
-        ServerAdvancementManager advancementManager = player.getServer().getAdvancements();
+        ServerAdvancementManager advancementManager = player.level().getServer().getAdvancements();
         for (Milestone milestone : MILESTONES) {
             if (totalKills < milestone.kills()) {
                 break;
             }
 
             AdvancementHolder advancement = advancementManager.get(
-                    ResourceLocation.fromNamespaceAndPath(ZombieApocalypseAddon.MODID, milestone.path()));
+                    Identifier.fromNamespaceAndPath(ZombieApocalypseAddon.MODID, milestone.path()));
             if (advancement != null) {
                 player.getAdvancements().award(advancement, CRITERION);
             }
@@ -44,15 +40,11 @@ public final class ZombieKillAdvancements {
     }
 
     public static void clearMilestones(ServerPlayer player) {
-        if (player.getServer() == null) {
-            return;
-        }
-
-        ServerAdvancementManager advancementManager = player.getServer().getAdvancements();
+        ServerAdvancementManager advancementManager = player.level().getServer().getAdvancements();
         for (int i = MILESTONES.length - 1; i >= 0; i--) {
             Milestone milestone = MILESTONES[i];
             AdvancementHolder advancement = advancementManager.get(
-                    ResourceLocation.fromNamespaceAndPath(ZombieApocalypseAddon.MODID, milestone.path()));
+                    Identifier.fromNamespaceAndPath(ZombieApocalypseAddon.MODID, milestone.path()));
             if (advancement != null) {
                 player.getAdvancements().revoke(advancement, CRITERION);
             }

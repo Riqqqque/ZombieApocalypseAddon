@@ -4,8 +4,8 @@ import java.util.EnumSet;
 import java.util.List;
 
 import net.minecraft.world.entity.ai.goal.Goal;
-import net.minecraft.world.entity.animal.horse.ZombieHorse;
-import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.animal.equine.ZombieHorse;
+import net.minecraft.world.entity.monster.zombie.Zombie;
 
 /**
  * Idle zombies seek out and ride nearby zombie horses. Ported from the
@@ -88,7 +88,7 @@ public final class ZombieMountZombieHorseGoal extends Goal {
             return;
         }
         if (zombie.distanceToSqr(targetHorse) <= mountDistanceSqr) {
-            zombie.startRiding(targetHorse, true);
+            zombie.startRiding(targetHorse, true, true);
             zombie.getNavigation().stop();
             return;
         }

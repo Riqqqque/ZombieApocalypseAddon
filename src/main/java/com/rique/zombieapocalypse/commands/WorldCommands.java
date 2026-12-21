@@ -8,8 +8,9 @@ import com.rique.zombieapocalypse.ConfigLimits;
 
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.clock.WorldClocks;
 
 public final class WorldCommands {
 
@@ -45,12 +46,12 @@ public final class WorldCommands {
     }
 
     private static String buildStatusMessage(MinecraftServer server) {
-        ServerLevel overworld = server.overworld();
-        long dayCounter = overworld.getDayTime() / 24000L;
-        long timeOfDay = floorDayTime(overworld.getDayTime());
+        long ticks = server.overworld().getOverworldClockTime();
+        long dayCounter = ticks / 24000L;
+        long timeOfDay = floorDayTime(ticks);
         return "World day counter: " + dayCounter + " | Time: " + describeTime(timeOfDay) + "\n"
                 + "/za day set <day> changes the day without changing the time.\n"
-                + "Vanilla /time set also resets the day counter to 0; use /time add to skip time instead.";
+                + "Use /time of minecraft:overworld add <ticks> to skip ahead without resetting the day.";
     }
 
     /** Clock time and phase for a time of day in ticks, for example "13:30 (night)". */
@@ -63,13 +64,12 @@ public final class WorldCommands {
     }
 
     private static boolean setDayCounter(MinecraftServer server, long dayCounter) {
-        ServerLevel overworld = server.overworld();
-        long currentDayCounter = overworld.getDayTime() / 24000L;
-        long timeOfDay = floorDayTime(overworld.getDayTime());
+        long ticks = server.overworld().getOverworldClockTime();
+        long currentDayCounter = ticks / 24000L;
+        long timeOfDay = floorDayTime(ticks);
         long absoluteDayTime = (dayCounter * 24000L) + timeOfDay;
-        for (ServerLevel level : server.getAllLevels()) {
-            level.setDayTime(absoluteDayTime);
-        }
+        var clock = server.registryAccess().lookupOrThrow(Registries.WORLD_CLOCK).getOrThrow(WorldClocks.OVERWORLD);
+        server.clockManager().setTotalTicks(clock, absoluteDayTime);
 
         if (currentDayCounter == dayCounter) {
             return false;

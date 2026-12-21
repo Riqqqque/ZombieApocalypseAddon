@@ -15,11 +15,13 @@ The mod adds custom zombie waves, hordes, blood moons, day-based difficulty, opt
 - **Multiplayer:** install the mod on the server only. Players can join without it.
 - **Singleplayer:** install it on the client because singleplayer runs a local server.
 - **Permissions:** anyone can read dashboards, help, stats, status pages, and current setting values. Changes and admin actions require permission level 2.
-- **Minecraft targets:** NeoForge 26.1.2 and 1.21.1, plus NeoForge and Forge 1.20.1.
+- **This branch:** Minecraft 26.1.2 with NeoForge 26.1.2.130 and Java 25. Use the main branch for 1.21.1 and 1.20.1.
 - **Config:** `config/zombieapocalypseaddon-common.toml`.
 - **Safe defaults:** block breaking, block placing, zombie towering, and animal hunting are disabled.
 
 ## Choose the Correct File
+
+For an upgrade, back up the entire world and config first. Test on a separate copy with the matching 26.1.2 loader and mod files. Keep the original for rollback. Opening a converted world with an older game version can damage it.
 
 | Minecraft | Loader | Mod version | File name |
 |---|---|---:|---|
@@ -28,7 +30,7 @@ The mod adds custom zombie waves, hordes, blood moons, day-based difficulty, opt
 | 1.20.1 | NeoForge | 1.16.0 | `zombieapocalypseaddon-neoforge-1.20.1-1.16.0.jar` |
 | 1.20.1 | Forge | 1.16.0 | `zombieapocalypseaddon-forge-1.20.1-1.16.0.jar` |
 
-For 26.1.2, use Java 25 and NeoForge 26.1.2.130. Back up your 1.21.1 world, config and mods together and test the upgrade on a copy. Install only the file for your exact Minecraft version and loader. Forge and NeoForge files are not interchangeable.
+Install only the file for your exact Minecraft version and loader. Forge and NeoForge files are not interchangeable.
 
 ## 60-Second Setup
 
@@ -67,7 +69,7 @@ Most questions are one command away:
 | Stop custom spawns during the day | `/za spawn daytime off` (night waves and blood moons still work) |
 | Have hordes arrive at dawn instead of nightfall | `/za events dusk off` (hordes arrive at dusk by default) |
 | Make the first day dangerous too | `/za spawn daylightstart 0` (day 0 is safe in daylight by default) |
-| Skip time without resetting the apocalypse day | Use `/za day set 7` to jump to day 7 and keep the current time of day. |
+| Skip time without resetting the apocalypse day | Use `/za day set <day>` to keep the time of day. On 26.1.2 use `/time of minecraft:overworld add 12000` to skip half a day. |
 | Make zombies jump in strength after every horde | `/za scaling steps 10` with `/za events interval 10` (strength rises on days 11, 21, 31...) |
 | Get bigger waves as the days go on | `/za scaling extrazombies 4` (up to 4 extra zombies per wave at full strength, hordes included) |
 | Keep zombies getting stronger after the last scaling day | `/za scaling endless 1` (+1% strength per day, forever; `0` is off) |
@@ -391,11 +393,9 @@ Do not paste server addresses, access tokens, private player information, or oth
 
 | Loader | Minecraft | Version |
 |---|---:|---:|
-| NeoForge | 1.21.1 | 2.13.0 |
-| NeoForge | 1.20.1 | 1.16.0 |
-| Forge | 1.20.1 | 1.16.0 |
+| NeoForge | 26.1.2 | 3.0.0 |
 
-This checkout builds the three targets above. The 26.1.2 release uses a separate Java 25 project.
+Build this port on Windows with:
 
 ```powershell
 .\gradlew.bat build --console=plain
@@ -403,7 +403,7 @@ This checkout builds the three targets above. The 26.1.2 release uses a separate
 
 Release jars are collected in `build/modrinth`.
 
-Java 21 is required for the aggregate build. The project compiles the Minecraft 1.20.1 targets with Java 17 toolchains. See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
+This branch requires Java 25 and uses the official unobfuscated Minecraft classes. See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 
 Maintainers should use the [release checklist](RELEASE_CHECKLIST.md) for every public build.
 

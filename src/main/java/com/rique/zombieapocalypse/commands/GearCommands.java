@@ -14,15 +14,16 @@ import com.mojang.brigadier.context.CommandContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
-import net.minecraft.commands.arguments.ResourceLocationArgument;
+import net.minecraft.commands.arguments.IdentifierArgument;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Difficulty;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
@@ -50,23 +51,23 @@ public final class GearCommands {
                 .then(CommandUtil.admin(Commands.literal("add")
                         .then(tierArgument()
                                 .executes(context -> addHeldItem(context.getSource(), tier(context)))
-                                .then(Commands.argument("item", ResourceLocationArgument.id())
+                                .then(Commands.argument("item", IdentifierArgument.id())
                                         .suggests((context, builder) -> SharedSuggestionProvider.suggestResource(
                                                 items(context.getSource()).keySet(), builder))
                                         .executes(context -> addItem(
                                                 context.getSource(),
                                                 tier(context),
-                                                ResourceLocationArgument.getId(context, "item").toString(),
+                                                IdentifierArgument.getId(context, "item").toString(),
                                                 false))))))
                 .then(CommandUtil.admin(Commands.literal("remove")
                         .then(tierArgument()
-                                .then(Commands.argument("item", ResourceLocationArgument.id())
+                                .then(Commands.argument("item", IdentifierArgument.id())
                                         .suggests((context, builder) -> SharedSuggestionProvider.suggest(
                                                 listedIds(context), builder))
                                         .executes(context -> removeItem(
                                                 context.getSource(),
                                                 tier(context),
-                                                ResourceLocationArgument.getId(context, "item").toString()))))))
+                                                IdentifierArgument.getId(context, "item").toString()))))))
                 .then(CommandUtil.admin(Commands.literal("clear")
                         .then(tierArgument()
                                 .executes(context -> clearTier(context.getSource(), tier(context))))))
@@ -292,7 +293,7 @@ public final class GearCommands {
             CommandUtil.failure(source, "Zombies despawn on Peaceful. Raise the difficulty to preview gear.");
             return 0;
         }
-        Zombie zombie = EntityType.ZOMBIE.create(level);
+        Zombie zombie = EntityType.ZOMBIE.create(level, EntitySpawnReason.COMMAND);
         if (zombie == null) {
             CommandUtil.failure(source, "A zombie could not be created here.");
             return 0;
@@ -301,10 +302,10 @@ public final class GearCommands {
         Vec3 origin = source.getPosition();
         float yaw = source.getRotation().y;
         double radians = Math.toRadians(yaw);
-        zombie.moveTo(origin.x - Math.sin(radians) * 2.0, origin.y, origin.z + Math.cos(radians) * 2.0,
+        zombie.snapTo(origin.x - Math.sin(radians) * 2.0, origin.y, origin.z + Math.cos(radians) * 2.0,
                 yaw + 180.0F, 0.0F);
         if (!level.noCollision(zombie)) {
-            zombie.moveTo(origin.x, origin.y, origin.z, yaw + 180.0F, 0.0F);
+            zombie.snapTo(origin.x, origin.y, origin.z, yaw + 180.0F, 0.0F);
         }
         if (!level.addFreshEntity(zombie)) {
             CommandUtil.failure(source, "The preview zombie could not be spawned here.");
@@ -321,7 +322,7 @@ public final class GearCommands {
     }
 
     private static Registry<Item> items(CommandSourceStack source) {
-        return source.registryAccess().registryOrThrow(Registries.ITEM);
+        return source.registryAccess().lookupOrThrow(Registries.ITEM);
     }
 
     private static String slotName(EquipmentSlot slot) {

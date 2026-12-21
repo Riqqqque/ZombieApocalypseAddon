@@ -16,6 +16,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.Permissions;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.common.ModConfigSpec;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
@@ -441,7 +442,7 @@ public final class Config {
         server.execute(() -> {
             Component text = Component.literal("[Zombie Apocalypse] " + message).withStyle(ChatFormatting.GOLD);
             for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-                if (player.hasPermissions(2)) {
+                if (player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)) {
                     player.sendSystemMessage(text);
                 }
             }

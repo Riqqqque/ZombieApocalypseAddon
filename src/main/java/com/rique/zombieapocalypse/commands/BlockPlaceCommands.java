@@ -9,10 +9,10 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
-import net.minecraft.commands.arguments.ResourceLocationArgument;
+import net.minecraft.commands.arguments.IdentifierArgument;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.monster.zombie.Zombie;
 
 import com.rique.zombieapocalypse.Config;
 import com.rique.zombieapocalypse.ConfigLimits;
@@ -65,16 +65,16 @@ public final class BlockPlaceCommands {
                                     "Zombie placement block: " + Config.COMMON.zombieBlockPlacingBlock.get(), false);
                             return 1;
                         })
-                        .then(CommandUtil.admin(Commands.argument("id", ResourceLocationArgument.id())
+                        .then(CommandUtil.admin(Commands.argument("id", IdentifierArgument.id())
                                 .suggests((context, builder) ->
                                         SharedSuggestionProvider.suggestResource(
                                                 context.getSource().registryAccess()
-                                                        .registryOrThrow(Registries.BLOCK)
+                                                        .lookupOrThrow(Registries.BLOCK)
                                                         .keySet(),
                                                 builder))
                                 .executes(context -> setPlacementBlock(
                                         context.getSource(),
-                                        ResourceLocationArgument.getId(context, "id").toString())))))
+                                        IdentifierArgument.getId(context, "id").toString())))))
                 .then(CommandUtil.intSetting("limit", "blocks", 0, 256,
                         Config.COMMON.zombieBlockPlacingMaxPerZombie::get,
                         value -> Config.set(Config.COMMON.zombieBlockPlacingMaxPerZombie, value),

@@ -51,7 +51,7 @@ public final class DifficultyManager {
     }
 
     public static long getCurrentDay(ServerLevel level) {
-        return level.getServer().overworld().getDayTime() / 24000L;
+        return level.getServer().overworld().getOverworldClockTime() / 24000L;
     }
 
     /** Scaling progress from 0 to 1. Gear chances and tiers use this, so they stop at full strength. */
@@ -107,7 +107,7 @@ public final class DifficultyManager {
 
     static boolean shouldApplyScaling(Mob zombie) {
         return shouldApplyScaling(
-                zombie.getTags().contains(SCALING_APPLIED_TAG),
+                zombie.entityTags().contains(SCALING_APPLIED_TAG),
                 Config.COMMON.enableAttributeModifiers.get(),
                 Config.COMMON.enableDifficultyScaling.get());
     }

@@ -4,16 +4,16 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.UUID;
 
 import org.slf4j.Logger;
 
 import com.mojang.logging.LogUtils;
 
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -21,15 +21,17 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.ConversionParams;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.Animal;
-import net.minecraft.world.entity.animal.horse.Horse;
-import net.minecraft.world.entity.animal.horse.ZombieHorse;
+import net.minecraft.world.entity.animal.equine.Horse;
+import net.minecraft.world.entity.animal.equine.ZombieHorse;
 import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -72,10 +74,10 @@ public final class ZombieHunt {
     private record DayCount(long day, int count) {
     }
 
-    private static final Map<ResourceLocation, DayCount> LEVEL_HUNT_COUNTS = new HashMap<>();
+    private static final Map<Identifier, DayCount> LEVEL_HUNT_COUNTS = new HashMap<>();
 
     private record ConfiguredTargets(String includedRaw, String excludedRaw,
-                                     Set<ResourceLocation> included, Set<ResourceLocation> excluded) {
+                                     Set<Identifier> included, Set<Identifier> excluded) {
     }
 
     private static volatile ConfiguredTargets configuredTargets =
@@ -84,9 +86,9 @@ public final class ZombieHunt {
     private ZombieHunt() {
     }
 
-    private static ResourceLocation id(String path) {
+    private static Identifier id(String path) {
         return Objects.requireNonNull(
-                ResourceLocation.tryParse(ZombieApocalypseAddon.MODID + ":" + path));
+                Identifier.tryParse(ZombieApocalypseAddon.MODID + ":" + path));
     }
 
     static boolean isEnabled() {
@@ -117,10 +119,10 @@ public final class ZombieHunt {
 
     static boolean isHuntableTarget(Zombie hunter, LivingEntity candidate) {
         EntityType<?> type = candidate.getType();
-        if (isExcludedTarget(type) || type.is(NEVER_HUNT_TARGETS)) {
+        if (isExcludedTarget(type) || BuiltInRegistries.ENTITY_TYPE.wrapAsHolder(type).is(NEVER_HUNT_TARGETS)) {
             return false;
         }
-        if (type.is(HUNT_TARGETS) || isIncludedTarget(type)) {
+        if (BuiltInRegistries.ENTITY_TYPE.wrapAsHolder(type).is(HUNT_TARGETS) || isIncludedTarget(type)) {
             return true;
         }
         if (!(candidate instanceof Animal animal)) {
@@ -189,7 +191,7 @@ public final class ZombieHunt {
         }
         long gameTime = level.getGameTime();
         CompoundTag data = zombie.getPersistentData();
-        long lastHunt = data.getLong(LAST_HUNT_TICK_TAG);
+        long lastHunt = data.getLongOr(LAST_HUNT_TICK_TAG, 0L);
         if (lastHunt > 0L && gameTime - lastHunt < Config.COMMON.huntCooldownTicks.get()) {
             return false;
         }
@@ -220,11 +222,11 @@ public final class ZombieHunt {
 
     static int huntsToday(Zombie zombie, long day) {
         CompoundTag data = zombie.getPersistentData();
-        return data.getLong(HUNT_DAY_TAG) == day ? Math.max(0, data.getInt(HUNT_COUNT_TAG)) : 0;
+        return data.getLongOr(HUNT_DAY_TAG, 0L) == day ? Math.max(0, data.getIntOr(HUNT_COUNT_TAG, 0)) : 0;
     }
 
     private static int levelHuntsToday(ServerLevel level, long day) {
-        DayCount count = LEVEL_HUNT_COUNTS.get(level.dimension().location());
+        DayCount count = LEVEL_HUNT_COUNTS.get(level.dimension().identifier());
         return count != null && count.day() == day ? count.count() : 0;
     }
 
@@ -245,10 +247,10 @@ public final class ZombieHunt {
 
     private static boolean countsAsHuntKill(LivingEntity victim) {
         EntityType<?> type = victim.getType();
-        if (isExcludedTarget(type) || type.is(NEVER_HUNT_TARGETS)) {
+        if (isExcludedTarget(type) || BuiltInRegistries.ENTITY_TYPE.wrapAsHolder(type).is(NEVER_HUNT_TARGETS)) {
             return false;
         }
-        if (type.is(HUNT_TARGETS) || isIncludedTarget(type)) {
+        if (BuiltInRegistries.ENTITY_TYPE.wrapAsHolder(type).is(HUNT_TARGETS) || isIncludedTarget(type)) {
             return true;
         }
         return victim instanceof Animal
@@ -258,12 +260,12 @@ public final class ZombieHunt {
     private static void recordKill(Zombie zombie, ServerLevel level) {
         long day = DifficultyManager.getCurrentDay(level);
         CompoundTag data = zombie.getPersistentData();
-        int count = data.getLong(HUNT_DAY_TAG) == day ? Math.max(0, data.getInt(HUNT_COUNT_TAG)) : 0;
+        int count = data.getLongOr(HUNT_DAY_TAG, 0L) == day ? Math.max(0, data.getIntOr(HUNT_COUNT_TAG, 0)) : 0;
         data.putLong(HUNT_DAY_TAG, day);
         data.putInt(HUNT_COUNT_TAG, count + 1);
         data.putLong(LAST_HUNT_TICK_TAG, level.getGameTime());
 
-        ResourceLocation dimension = level.dimension().location();
+        Identifier dimension = level.dimension().identifier();
         DayCount current = LEVEL_HUNT_COUNTS.get(dimension);
         int total = current != null && current.day() == day ? current.count() : 0;
         LEVEL_HUNT_COUNTS.put(dimension, new DayCount(day, total + 1));
@@ -277,7 +279,7 @@ public final class ZombieHunt {
             return false;
         }
         long gameTime = zombie.level().getGameTime();
-        long lastEat = zombie.getPersistentData().getLong(LAST_EAT_TICK_TAG);
+        long lastEat = zombie.getPersistentData().getLongOr(LAST_EAT_TICK_TAG, 0L);
         if (lastEat > 0L && gameTime - lastEat < Config.COMMON.eatCooldownTicks.get()) {
             return false;
         }
@@ -313,7 +315,7 @@ public final class ZombieHunt {
 
         if (stack.is(Items.ROTTEN_FLESH) && Config.COMMON.rottenFleshGivesResistance.get()) {
             zombie.addEffect(new MobEffectInstance(
-                    MobEffects.DAMAGE_RESISTANCE,
+                    MobEffects.RESISTANCE,
                     ROTTEN_FLESH_RESISTANCE_TICKS,
                     zombie.getRandom().nextInt(3)));
         }
@@ -326,7 +328,7 @@ public final class ZombieHunt {
         }
 
         Level level = zombie.level();
-        level.playSound(null, zombie.blockPosition(), SoundEvents.GENERIC_EAT, SoundSource.HOSTILE, 1.0F, 1.0F);
+        level.playSound(null, zombie.blockPosition(), SoundEvents.GENERIC_EAT.value(), SoundSource.HOSTILE, 1.0F, 1.0F);
         level.playSound(null, zombie.blockPosition(), SoundEvents.ZOMBIE_AMBIENT, SoundSource.HOSTILE, 0.2F, 0.8F);
 
         stack.shrink(1);
@@ -382,7 +384,7 @@ public final class ZombieHunt {
             return;
         }
         CompoundTag data = zombie.getPersistentData();
-        if (!data.getBoolean(LEADER_PENDING_TAG)) {
+        if (!data.getBooleanOr(LEADER_PENDING_TAG, false)) {
             return;
         }
         data.remove(LEADER_PENDING_TAG);
@@ -422,13 +424,14 @@ public final class ZombieHunt {
         double jumpStrength = horse.getAttributeBaseValue(Attributes.JUMP_STRENGTH);
         double moveSpeed = horse.getAttributeBaseValue(Attributes.MOVEMENT_SPEED);
         boolean tamed = horse.isTamed();
-        boolean saddled = horse.isSaddled();
-        UUID owner = horse.getOwnerUUID();
+        var saddle = horse.getItemBySlot(EquipmentSlot.SADDLE).copy();
+        var owner = horse.getOwnerReference();
         Component name = horse.getCustomName();
         boolean nameVisible = horse.isCustomNameVisible();
         boolean baby = horse.isBaby();
 
-        ZombieHorse zombieHorse = horse.convertTo(EntityType.ZOMBIE_HORSE, false);
+        ZombieHorse zombieHorse = horse.convertTo(EntityType.ZOMBIE_HORSE,
+                ConversionParams.single(horse, false, false), converted -> {});
         if (zombieHorse == null) {
             return;
         }
@@ -443,7 +446,7 @@ public final class ZombieHunt {
         }
         if (tamed) {
             zombieHorse.setTamed(true);
-            zombieHorse.setOwnerUUID(owner);
+            zombieHorse.owner = owner;
         }
         if (name != null) {
             zombieHorse.setCustomName(name);
@@ -452,10 +455,10 @@ public final class ZombieHunt {
         if (baby) {
             zombieHorse.setBaby(true);
         }
-        if (saddled) {
-            ZombieHuntCompat.equipSaddle(zombieHorse);
+        if (!saddle.isEmpty()) {
+            zombieHorse.setItemSlot(EquipmentSlot.SADDLE, saddle);
         }
-        ZombieHuntCompat.copyHorseGear(horse, zombieHorse);
+        ZombieHuntCompat.copyHorseGear(horse, zombieHorse, level);
         ZombieHuntCompat.onConverted(horse, zombieHorse);
 
         if (!killer.isSilent()) {

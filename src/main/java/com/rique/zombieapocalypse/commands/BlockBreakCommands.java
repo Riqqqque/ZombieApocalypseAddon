@@ -5,9 +5,9 @@ import com.mojang.brigadier.CommandDispatcher;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
-import net.minecraft.commands.arguments.ResourceLocationArgument;
+import net.minecraft.commands.arguments.IdentifierArgument;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.Blocks;
 
 import com.rique.zombieapocalypse.BreakingBlocks;
@@ -57,18 +57,18 @@ public final class BlockBreakCommands {
                         .executes(context -> showBlocks(context.getSource()))
                         .then(Commands.literal("list").executes(context -> showBlocks(context.getSource())))
                         .then(CommandUtil.admin(Commands.literal("add")
-                                .then(Commands.argument("block", ResourceLocationArgument.id())
+                                .then(Commands.argument("block", IdentifierArgument.id())
                                         .suggests((context, builder) -> SharedSuggestionProvider.suggestResource(
-                                                context.getSource().registryAccess().registryOrThrow(Registries.BLOCK).keySet(),
+                                                context.getSource().registryAccess().lookupOrThrow(Registries.BLOCK).keySet(),
                                                 builder))
                                         .executes(context -> editBlocks(context.getSource(),
-                                                ResourceLocationArgument.getId(context, "block"), true)))))
+                                                IdentifierArgument.getId(context, "block"), true)))))
                         .then(CommandUtil.admin(Commands.literal("remove")
-                                .then(Commands.argument("block", ResourceLocationArgument.id())
+                                .then(Commands.argument("block", IdentifierArgument.id())
                                         .suggests((context, builder) -> SharedSuggestionProvider.suggest(
                                                 blocks().ids(), builder))
                                         .executes(context -> editBlocks(context.getSource(),
-                                                ResourceLocationArgument.getId(context, "block"), false)))))
+                                                IdentifierArgument.getId(context, "block"), false)))))
                         .then(CommandUtil.admin(Commands.literal("clear")
                                 .executes(context -> saveBlocks(context.getSource(), ignored -> "")))))
                 .then(CommandUtil.intSetting("duration", "ticks", 0, 72000,
@@ -125,9 +125,9 @@ public final class BlockBreakCommands {
         return 1;
     }
 
-    private static int editBlocks(CommandSourceStack source, ResourceLocation id, boolean add) {
-        var registry = source.registryAccess().registryOrThrow(Registries.BLOCK);
-        if (add && (!registry.containsKey(id) || registry.get(id) == Blocks.AIR)) {
+    private static int editBlocks(CommandSourceStack source, Identifier id, boolean add) {
+        var registry = source.registryAccess().lookupOrThrow(Registries.BLOCK);
+        if (add && (!registry.containsKey(id) || registry.getValue(id) == Blocks.AIR)) {
             CommandUtil.failure(source, "Choose a registered block other than air: " + id);
             return 0;
         }

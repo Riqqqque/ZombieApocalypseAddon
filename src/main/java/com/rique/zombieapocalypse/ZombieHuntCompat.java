@@ -2,7 +2,7 @@ package com.rique.zombieapocalypse;
 
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
@@ -12,10 +12,10 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.animal.horse.Horse;
-import net.minecraft.world.entity.animal.horse.ZombieHorse;
+import net.minecraft.world.entity.animal.equine.Horse;
+import net.minecraft.world.entity.animal.equine.ZombieHorse;
 import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.storage.loot.LootParams;
@@ -33,10 +33,10 @@ import net.neoforged.neoforge.event.EventHooks;
  */
 public final class ZombieHuntCompat {
 
-    static final ResourceLocation FEEDING_BOOST_ID =
-            ResourceLocation.fromNamespaceAndPath(ZombieApocalypseAddon.MODID, "feeding_health_boost");
-    static final ResourceLocation LEADER_BONUS_ID =
-            ResourceLocation.fromNamespaceAndPath(ZombieApocalypseAddon.MODID, "fed_leader_bonus");
+    static final Identifier FEEDING_BOOST_ID =
+            Identifier.fromNamespaceAndPath(ZombieApocalypseAddon.MODID, "feeding_health_boost");
+    static final Identifier LEADER_BONUS_ID =
+            Identifier.fromNamespaceAndPath(ZombieApocalypseAddon.MODID, "fed_leader_bonus");
 
     private ZombieHuntCompat() {
     }
@@ -97,16 +97,10 @@ public final class ZombieHuntCompat {
         EventHooks.onLivingConvert(before, after);
     }
 
-    public static void equipSaddle(ZombieHorse zombieHorse) {
-        zombieHorse.equipSaddle(
-                new ItemStack(net.minecraft.world.item.Items.SADDLE),
-                net.minecraft.sounds.SoundSource.NEUTRAL);
-    }
-
-    public static void copyHorseGear(Horse horse, ZombieHorse zombieHorse) {
+    public static void copyHorseGear(Horse horse, ZombieHorse zombieHorse, ServerLevel level) {
         ItemStack armor = horse.getItemBySlot(EquipmentSlot.BODY);
         if (!armor.isEmpty()) {
-            zombieHorse.spawnAtLocation(armor.copy());
+            zombieHorse.spawnAtLocation(level, armor.copy());
         }
     }
 
@@ -114,7 +108,11 @@ public final class ZombieHuntCompat {
         if (rolls <= 0) {
             return;
         }
-        LootTable table = level.getServer().reloadableRegistries().getLootTable(zombie.getLootTable());
+        var lootKey = zombie.getLootTable();
+        if (lootKey.isEmpty()) {
+            return;
+        }
+        LootTable table = level.getServer().reloadableRegistries().getLootTable(lootKey.get());
         LootParams params = new LootParams.Builder(level)
                 .withParameter(LootContextParams.THIS_ENTITY, zombie)
                 .withParameter(LootContextParams.ORIGIN, zombie.position())

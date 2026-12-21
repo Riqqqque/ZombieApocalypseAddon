@@ -19,7 +19,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.entity.vehicle.DismountHelper;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
@@ -117,7 +117,7 @@ public final class ZombieTowering {
                 || zombie.isPassenger()
                 || hasAnythingOnTop(zombie)
                 || TowerLinks.isLinked(zombie)
-                || zombie.isInWaterOrBubble()
+                || zombie.isInWater()
                 || zombie.isInLava()) {
             return false;
         }
@@ -308,7 +308,7 @@ public final class ZombieTowering {
         }
 
         for (Zombie root : roots) {
-            root.hasImpulse = true;
+            root.needsSync = true;
             Zombie current = root;
             Zombie upper;
             int steps = 0;
@@ -665,7 +665,7 @@ public final class ZombieTowering {
                 settings.verticalBoost(),
                 settings.forwardBoost()));
         top.setOnGround(false);
-        top.hasImpulse = true;
+        top.needsSync = true;
         if (towerSize(root) <= 1) {
             TOWER_MEMORIES.remove(root.getUUID());
         }
@@ -768,7 +768,7 @@ public final class ZombieTowering {
         if (!zombie.addTag(STACK_RIDER_TAG)) {
             return false;
         }
-        if (!zombie.startRiding(support, true)) {
+        if (!zombie.startRiding(support, true, true)) {
             zombie.removeTag(STACK_RIDER_TAG);
             return false;
         }
@@ -780,21 +780,21 @@ public final class ZombieTowering {
                 return true;
             }
             zombie.removeTag(STACK_RIDER_TAG);
-            zombie.moveTo(
+            zombie.snapTo(
                     originalPosition.x,
                     originalPosition.y,
                     originalPosition.z,
                     zombie.getYRot(),
                     zombie.getXRot());
             zombie.setDeltaMovement(originalMovement);
-            zombie.hasImpulse = true;
+            zombie.needsSync = true;
             return false;
         }
 
         zombie.getNavigation().stop();
         zombie.setDeltaMovement(Vec3.ZERO);
         zombie.fallDistance = 0.0F;
-        zombie.hasImpulse = true;
+        zombie.needsSync = true;
         return true;
     }
 
@@ -817,14 +817,14 @@ public final class ZombieTowering {
         if (hasEmbeddedBlockCollision(level, zombie)) {
             TowerLinks.unlink(zombie);
             zombie.removeTag(STACK_RIDER_TAG);
-            zombie.moveTo(
+            zombie.snapTo(
                     originalPosition.x,
                     originalPosition.y,
                     originalPosition.z,
                     zombie.getYRot(),
                     zombie.getXRot());
             zombie.setDeltaMovement(originalMovement);
-            zombie.hasImpulse = true;
+            zombie.needsSync = true;
             return false;
         }
         zombie.getNavigation().stop();
@@ -870,7 +870,7 @@ public final class ZombieTowering {
         upper.setDeltaMovement(Vec3.ZERO);
         upper.fallDistance = 0.0F;
         upper.setOnGround(true);
-        upper.hasImpulse = true;
+        upper.needsSync = true;
     }
 
     /**
@@ -883,12 +883,12 @@ public final class ZombieTowering {
         if (toSafeGround) {
             Vec3 safePosition = findSafeGroundPosition(level, upper, upper, null, true);
             if (safePosition != null) {
-                upper.moveTo(safePosition.x, safePosition.y, safePosition.z, upper.getYRot(), upper.getXRot());
+                upper.snapTo(safePosition.x, safePosition.y, safePosition.z, upper.getYRot(), upper.getXRot());
                 upper.setDeltaMovement(Vec3.ZERO);
             }
         }
         upper.fallDistance = 0.0F;
-        upper.hasImpulse = true;
+        upper.needsSync = true;
     }
 
     private static int stackSizeBelow(Zombie zombie) {
@@ -961,7 +961,7 @@ public final class ZombieTowering {
         while (current != null) {
             if (!current.isAlive()
                     || current.isNoAi()
-                    || current.isInWaterOrBubble()
+                    || current.isInWater()
                     || current.isInLava()) {
                 return false;
             }
@@ -1203,7 +1203,7 @@ public final class ZombieTowering {
     }
 
     private static boolean isAddonStackRider(Zombie zombie) {
-        return zombie.getTags().contains(STACK_RIDER_TAG);
+        return zombie.entityTags().contains(STACK_RIDER_TAG);
     }
 
     private static boolean releaseStackRider(Zombie zombie) {
@@ -1244,7 +1244,7 @@ public final class ZombieTowering {
         if (!detachRiderAtCurrentPosition(zombie)) {
             return false;
         }
-        zombie.moveTo(
+        zombie.snapTo(
                 safePosition.x,
                 safePosition.y,
                 safePosition.z,
@@ -1252,7 +1252,7 @@ public final class ZombieTowering {
                 zombie.getXRot());
         zombie.setDeltaMovement(computeSafeDismountMovement(Vec3.ZERO, awayFromTarget));
         zombie.fallDistance = 0.0F;
-        zombie.hasImpulse = true;
+        zombie.needsSync = true;
         return true;
     }
 
@@ -1277,7 +1277,7 @@ public final class ZombieTowering {
         zombie.removeTag(STACK_RIDER_TAG);
         zombie.setDeltaMovement(computeSafeDismountMovement(supportMovement, Vec3.ZERO));
         zombie.fallDistance = 0.0F;
-        zombie.hasImpulse = true;
+        zombie.needsSync = true;
         return true;
     }
 
@@ -1359,7 +1359,7 @@ public final class ZombieTowering {
         if (safePosition == null) {
             return false;
         }
-        zombie.moveTo(
+        zombie.snapTo(
                 safePosition.x,
                 safePosition.y,
                 safePosition.z,
@@ -1367,7 +1367,7 @@ public final class ZombieTowering {
                 zombie.getXRot());
         zombie.setDeltaMovement(Vec3.ZERO);
         zombie.fallDistance = 0.0F;
-        zombie.hasImpulse = true;
+        zombie.needsSync = true;
         return true;
     }
 

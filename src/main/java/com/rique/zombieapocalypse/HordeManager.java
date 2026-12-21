@@ -95,7 +95,7 @@ public final class HordeManager {
         ApocalypseWorldData state = ApocalypseWorldData.get(overworldLevel.getServer());
 
         long gameTime = overworldLevel.getGameTime();
-        long absoluteDayTime = overworldLevel.getDayTime();
+        long absoluteDayTime = overworldLevel.getOverworldClockTime();
         long dayTime = absoluteDayTime % 24000L;
         long currentDay = absoluteDayTime / 24000L;
 
@@ -398,14 +398,14 @@ public final class HordeManager {
         ServerLevel eventLevel = eventLevel(level);
         if (isManualHordeBlockedByDaytime(
                 !eventLevel.dimensionType().hasFixedTime(),
-                eventLevel.isDay(),
+                eventLevel.isBrightOutside(),
                 Config.COMMON.enableDaytimeSpawning.get())) {
             return HordeStartResult.DAYTIME_SPAWNING_DISABLED;
         }
 
         ApocalypseWorldData state = ApocalypseWorldData.get(eventLevel.getServer());
         int durationMinutes = Math.max(1, Config.COMMON.hordeDurationMinutes.get());
-        long absoluteDayTime = eventLevel.getDayTime();
+        long absoluteDayTime = eventLevel.getOverworldClockTime();
         long currentDay = absoluteDayTime / 24000L;
         long dayTime = absoluteDayTime % 24000L;
         boolean includeDayAnnouncement = shouldAnnounceDay(
@@ -452,7 +452,7 @@ public final class HordeManager {
 
         ServerLevel eventLevel = eventLevel(level);
         ApocalypseWorldData state = ApocalypseWorldData.get(eventLevel.getServer());
-        long absoluteDayTime = eventLevel.getDayTime();
+        long absoluteDayTime = eventLevel.getOverworldClockTime();
         long dayTime = absoluteDayTime % 24000L;
         long currentDay = absoluteDayTime / 24000L;
 
@@ -485,7 +485,7 @@ public final class HordeManager {
     public static void stopAllEvents(ServerLevel level) {
         ServerLevel eventLevel = eventLevel(level);
         ApocalypseWorldData state = ApocalypseWorldData.get(eventLevel.getServer());
-        long absoluteDayTime = eventLevel.getDayTime();
+        long absoluteDayTime = eventLevel.getOverworldClockTime();
         stopSpawnEvents(state, absoluteDayTime / 24000L, absoluteDayTime % 24000L,
                 Config.COMMON.hordeStartsAtDusk.get());
     }

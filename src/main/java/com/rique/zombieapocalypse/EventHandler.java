@@ -15,6 +15,7 @@ import net.minecraft.core.SectionPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.Permissions;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.DamageTypeTags;
@@ -23,13 +24,13 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.MobSpawnType;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.NaturalSpawner;
@@ -106,7 +107,7 @@ public final class EventHandler {
                             Config.COMMON.maxDayZombiesPerPlayer.get(),
                             Config.COMMON.maxNightZombiesPerPlayer.get(),
                             Config.COMMON.maxBloodMoonZombiesPerPlayer.get(),
-                            !level.dimensionType().hasFixedTime() && !level.isDay(),
+                            !level.dimensionType().hasFixedTime() && !level.isBrightOutside(),
                             bloodMoonActive),
                     Math.max(1, Config.COMMON.spawnRange.get()),
                     Math.max(0, Config.COMMON.minSpawnDistance.get()),
@@ -189,7 +190,7 @@ public final class EventHandler {
 
     @SubscribeEvent
     public static void onEntityTick(EntityTickEvent.Pre event) {
-        if (!(event.getEntity() instanceof Zombie zombie) || zombie.level().isClientSide) {
+        if (!(event.getEntity() instanceof Zombie zombie) || zombie.level().isClientSide()) {
             return;
         }
 
@@ -230,7 +231,7 @@ public final class EventHandler {
 
     @SubscribeEvent
     public static void onEntityTickComplete(EntityTickEvent.Post event) {
-        if (event.getEntity() instanceof Zombie zombie && !zombie.level().isClientSide) {
+        if (event.getEntity() instanceof Zombie zombie && !zombie.level().isClientSide()) {
             finishSunBurnTick(zombie);
         }
     }
@@ -258,7 +259,7 @@ public final class EventHandler {
         if (shouldTrackPotentialSunIgnition(
                 Config.COMMON.preventSunBurn.get(),
                 onFire,
-                !onFire && zombie.level().isDay(),
+                !onFire && zombie.level().isBrightOutside(),
                 hasRecentExternalFire(zombie, gameTime))) {
             SUN_BURN_CANDIDATES.put(zombie.getUUID(), zombie);
         } else {
@@ -283,7 +284,8 @@ public final class EventHandler {
     public static void onLivingDrops(LivingDropsEvent event) {
         if (!ZombieClassMobs.isZombieClass(event.getEntity())
                 || !Config.COMMON.enableExtraDrops.get()
-                || !event.getEntity().level().getGameRules().getBoolean(GameRules.RULE_DOMOBLOOT)) {
+                || !(event.getEntity().level() instanceof ServerLevel dropLevel)
+                || !dropLevel.getGameRules().get(GameRules.MOB_DROPS)) {
             return;
         }
 
@@ -360,7 +362,7 @@ public final class EventHandler {
             StatisticsManager.get(serverLevel).startDeathCooldown(player.getUUID(), serverLevel.getGameTime());
 
             if (Config.COMMON.enableDebugLogging.get()) {
-                LOGGER.info("[ZombieApocalypse] Death cooldown started for {}", player.getGameProfile().getName());
+                LOGGER.info("[ZombieApocalypse] Death cooldown started for {}", player.getGameProfile().name());
             }
         }
     }
@@ -376,7 +378,7 @@ public final class EventHandler {
         if (stats.consumePendingAdvancementReset(player.getUUID())) {
             ZombieKillAdvancements.clearMilestones(player);
         }
-        if (player.hasPermissions(2) || serverLevel.getServer().isSingleplayerOwner(player.getGameProfile())) {
+        if (player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER) || serverLevel.getServer().isSingleplayerOwner(player.nameAndId())) {
             String notice = ConfigRepair.takeNotice();
             if (notice != null) {
                 player.sendSystemMessage(net.minecraft.network.chat.Component.literal("[Zombie Apocalypse] " + notice)
@@ -429,7 +431,7 @@ public final class EventHandler {
         double effectiveChance = ConfigValidator.probability(Config.COMMON.daySpawnChance.get());
         if (shouldApplyNightBoost(
                 !level.dimensionType().hasFixedTime(),
-                level.isDay(),
+                level.isBrightOutside(),
                 Config.COMMON.enableNightBoost.get())) {
             effectiveChance *= Config.COMMON.nightSpawnMultiplier.get();
         }
@@ -496,7 +498,7 @@ public final class EventHandler {
         if (nearbyZombies >= maxZombies) {
             if (settings.debugLogging()) {
                 LOGGER.debug("[ZombieApocalypse] Skip spawn near {} because nearby={}/{}",
-                        player.getGameProfile().getName(), nearbyZombies, maxZombies);
+                        player.getGameProfile().name(), nearbyZombies, maxZombies);
             }
             return;
         }
@@ -553,7 +555,7 @@ public final class EventHandler {
                 continue;
             }
 
-            zombie.moveTo(spawnPos.getX() + 0.5D, spawnPos.getY(), spawnPos.getZ() + 0.5D,
+            zombie.snapTo(spawnPos.getX() + 0.5D, spawnPos.getY(), spawnPos.getZ() + 0.5D,
                     random.nextFloat() * 360.0F, 0.0F);
 
             boolean spawnAsBaby = random.nextDouble() < settings.babyZombieChance();
@@ -564,14 +566,14 @@ public final class EventHandler {
             }
 
             Zombie.ZombieGroupData spawnGroupData = new Zombie.ZombieGroupData(spawnAsBaby, spawnAsBaby);
-            if (!SpawnCompatibilityHooks.isPositionAllowed(zombie, level, MobSpawnType.EVENT)) {
+            if (!SpawnCompatibilityHooks.isPositionAllowed(zombie, level, EntitySpawnReason.EVENT)) {
                 continue;
             }
             SpawnCompatibilityHooks.finalizeSpawn(
                     zombie,
                     level,
                     level.getCurrentDifficultyAt(spawnPos),
-                    MobSpawnType.EVENT,
+                    EntitySpawnReason.EVENT,
                     spawnGroupData);
             zombie.setBaby(spawnAsBaby);
             DifficultyManager.applyScaling(zombie, level, spawnPos);
@@ -587,7 +589,7 @@ public final class EventHandler {
                 LOGGER.debug("[ZombieApocalypse] Spawned {} at {} for {} (blockLight={}, maxBlockLight={})",
                         zombie.getType().getDescriptionId(),
                         spawnPos,
-                        player.getGameProfile().getName(),
+                        player.getGameProfile().name(),
                         level.getBrightness(LightLayer.BLOCK, spawnPos),
                         formatMaxBlockLight(settings.maxBlockLightForSpawning()));
             }
@@ -601,7 +603,7 @@ public final class EventHandler {
             LOGGER.info("[ZombieApocalypse] Spawned {}/{} near {}",
                     spawned,
                     countToSpawn,
-                    player.getGameProfile().getName());
+                    player.getGameProfile().name());
         }
     }
 
@@ -617,7 +619,7 @@ public final class EventHandler {
             int nearbyY = chooseNearbySpawnY(level, playerY, random, x, z, scratchPos);
             return nearbyY != Integer.MIN_VALUE
                     ? nearbyY
-                    : Mth.clamp(playerY, level.getMinBuildHeight() + 1, level.getMaxBuildHeight() - 2);
+                    : Mth.clamp(playerY, level.getMinY() + 1, level.getMaxY() - 1);
         }
 
         if (level.dimension() == Level.OVERWORLD && !requireOpenSky) {
@@ -637,8 +639,8 @@ public final class EventHandler {
             int x,
             int z,
             BlockPos.MutableBlockPos scratchPos) {
-        int minY = Math.max(level.getMinBuildHeight() + 1, playerY - 16);
-        int maxY = Math.min(level.getMaxBuildHeight() - 2, playerY + 16);
+        int minY = Math.max(level.getMinY() + 1, playerY - 16);
+        int maxY = Math.min(level.getMaxY() - 1, playerY + 16);
         if (minY > maxY) {
             return Integer.MIN_VALUE;
         }
@@ -849,7 +851,7 @@ public final class EventHandler {
     private static boolean isDaytimeCustomSpawningBlocked(ServerLevel level, boolean hordeActive) {
         return isDaytimeCustomSpawningBlocked(
                 !level.dimensionType().hasFixedTime(),
-                level.isDay(),
+                level.isBrightOutside(),
                 Config.COMMON.enableDaytimeSpawning.get(),
                 DifficultyManager.getCurrentDay(level),
                 Config.COMMON.daylightSpawnStartDay.get(),
@@ -858,7 +860,7 @@ public final class EventHandler {
 
     private static Zombie createZombie(ServerLevel level, BlockPos pos, RandomSource random, SpawnRuntimeSettings settings) {
         if (!settings.variantsEnabled()) {
-            return net.minecraft.world.entity.EntityType.ZOMBIE.create(level);
+            return net.minecraft.world.entity.EntityType.ZOMBIE.create(level, EntitySpawnReason.EVENT);
         }
 
         Holder<Biome> biomeHolder = level.getBiome(pos);
@@ -869,20 +871,20 @@ public final class EventHandler {
         double roll = random.nextDouble();
 
         if (roll < weights.zombieVillagerChance()) {
-            return net.minecraft.world.entity.EntityType.ZOMBIE_VILLAGER.create(level);
+            return net.minecraft.world.entity.EntityType.ZOMBIE_VILLAGER.create(level, EntitySpawnReason.EVENT);
         }
 
         roll -= weights.zombieVillagerChance();
         if (roll < weights.huskChance()) {
-            return net.minecraft.world.entity.EntityType.HUSK.create(level);
+            return net.minecraft.world.entity.EntityType.HUSK.create(level, EntitySpawnReason.EVENT);
         }
 
         roll -= weights.huskChance();
         if (roll < weights.drownedChance()) {
-            return net.minecraft.world.entity.EntityType.DROWNED.create(level);
+            return net.minecraft.world.entity.EntityType.DROWNED.create(level, EntitySpawnReason.EVENT);
         }
 
-        return net.minecraft.world.entity.EntityType.ZOMBIE.create(level);
+        return net.minecraft.world.entity.EntityType.ZOMBIE.create(level, EntitySpawnReason.EVENT);
     }
 
     private static void playSpawnEffects(ServerLevel level, BlockPos pos, SpawnRuntimeSettings settings) {
@@ -904,11 +906,11 @@ public final class EventHandler {
     }
 
     private static boolean isLikelySunBurnContext(Zombie zombie) {
-        if (!zombie.level().isDay() || zombie.level().isClientSide) {
+        if (!zombie.level().isBrightOutside() || zombie.level().isClientSide()) {
             return false;
         }
 
-        if (zombie.isInWaterRainOrBubble() || zombie.isInLava()) {
+        if (zombie.isInWaterOrRain() || zombie.isInLava()) {
             return false;
         }
 

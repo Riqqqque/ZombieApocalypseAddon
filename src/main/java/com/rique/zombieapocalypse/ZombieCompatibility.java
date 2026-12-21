@@ -12,13 +12,14 @@ import org.slf4j.Logger;
 
 import com.mojang.logging.LogUtils;
 
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.monster.zombie.Zombie;
 
 public final class ZombieCompatibility {
 
@@ -111,15 +112,15 @@ public final class ZombieCompatibility {
                 .toList();
     }
 
-    static Set<ResourceLocation> parseEntityTypeIds(String value) {
+    static Set<Identifier> parseEntityTypeIds(String value) {
         if (value == null || value.isBlank()) {
             return Set.of();
         }
 
-        Set<ResourceLocation> result = Arrays.stream(value.split(","))
+        Set<Identifier> result = Arrays.stream(value.split(","))
                 .map(String::trim)
                 .filter(entry -> !entry.isEmpty())
-                .map(ResourceLocation::tryParse)
+                .map(Identifier::tryParse)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toCollection(LinkedHashSet::new));
         return Collections.unmodifiableSet(result);
@@ -169,8 +170,8 @@ public final class ZombieCompatibility {
                 return current;
             }
 
-            Set<ResourceLocation> included = parseEntityTypeIds(includedRaw);
-            Set<ResourceLocation> excluded = parseEntityTypeIds(excludedRaw);
+            Set<Identifier> included = parseEntityTypeIds(includedRaw);
+            Set<Identifier> excluded = parseEntityTypeIds(excludedRaw);
             configuredIds = new ConfiguredIds(includedRaw, excludedRaw, included, excluded);
             logInvalidEntries("additionalZombieEntityTypes", includedRaw, included);
             logInvalidEntries("excludedZombieEntityTypes", excludedRaw, excluded);
@@ -178,7 +179,7 @@ public final class ZombieCompatibility {
         }
     }
 
-    private static void logInvalidEntries(String setting, String rawValue, Set<ResourceLocation> parsed) {
+    private static void logInvalidEntries(String setting, String rawValue, Set<Identifier> parsed) {
         if (!Config.COMMON.enableDebugLogging.get() || rawValue == null || rawValue.isBlank()) {
             return;
         }
@@ -193,11 +194,11 @@ public final class ZombieCompatibility {
     }
 
     private static boolean isInTag(EntityType<?> type, TagKey<EntityType<?>> tag) {
-        return type.is(tag);
+        return BuiltInRegistries.ENTITY_TYPE.wrapAsHolder(type).is(tag);
     }
 
     private static TagKey<EntityType<?>> entityTypeTag(String path) {
-        ResourceLocation id = Objects.requireNonNull(ResourceLocation.tryParse(ZombieApocalypseAddon.MODID + ":" + path));
+        Identifier id = Objects.requireNonNull(Identifier.tryParse(ZombieApocalypseAddon.MODID + ":" + path));
         return TagKey.create(Registries.ENTITY_TYPE, id);
     }
 
@@ -222,8 +223,8 @@ public final class ZombieCompatibility {
     private record ConfiguredIds(
             String includedRaw,
             String excludedRaw,
-            Set<ResourceLocation> included,
-            Set<ResourceLocation> excluded) {
+            Set<Identifier> included,
+            Set<Identifier> excluded) {
     }
 
 }

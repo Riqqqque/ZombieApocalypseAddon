@@ -5,20 +5,27 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiConsumer;
 
-import net.minecraft.core.HolderLookup;
+import com.mojang.serialization.Codec;
+
+import net.minecraft.core.UUIDUtil;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.saveddata.SavedDataType;
 
 /**
  * Persistent per-server player statistics and post-death spawn cooldown state.
  */
 public class StatisticsManager extends SavedData {
 
-    private static final String DATA_NAME = ZombieApocalypseAddon.MODID + "_statistics";
+    static final Codec<StatisticsManager> CODEC = CompoundTag.CODEC.xmap(StatisticsManager::load, StatisticsManager::save);
+    private static final SavedDataType<StatisticsManager> TYPE = new SavedDataType<>(
+            Identifier.fromNamespaceAndPath(ZombieApocalypseAddon.MODID, "statistics"), StatisticsManager::new, CODEC);
 
     private static final String KILLS_KEY = "kills";
     private static final String MILESTONE_KILLS_KEY = "milestoneKills";
@@ -30,58 +37,35 @@ public class StatisticsManager extends SavedData {
     private final Map<UUID, Long> deathCooldowns = new HashMap<>();
     private final Set<UUID> pendingAdvancementResets = new HashSet<>();
 
-    public static StatisticsManager load(CompoundTag tag, HolderLookup.Provider provider) {
+    public static StatisticsManager load(CompoundTag tag) {
         StatisticsManager manager = new StatisticsManager();
 
-        if (tag.contains(KILLS_KEY, Tag.TAG_LIST)) {
-            ListTag killsList = tag.getList(KILLS_KEY, Tag.TAG_COMPOUND);
-            for (int i = 0; i < killsList.size(); i++) {
-                CompoundTag entry = killsList.getCompound(i);
-                if (entry.hasUUID("uuid")) {
-                    manager.playerKills.put(entry.getUUID("uuid"), Math.max(0, entry.getInt("count")));
-                }
-            }
-        }
-
-        if (tag.contains(MILESTONE_KILLS_KEY, Tag.TAG_LIST)) {
-            ListTag milestoneList = tag.getList(MILESTONE_KILLS_KEY, Tag.TAG_COMPOUND);
-            for (int i = 0; i < milestoneList.size(); i++) {
-                CompoundTag entry = milestoneList.getCompound(i);
-                if (entry.hasUUID("uuid")) {
-                    manager.milestoneKills.put(entry.getUUID("uuid"), Math.max(0, entry.getInt("count")));
-                }
-            }
-        }
-
-        if (tag.contains(COOLDOWNS_KEY, Tag.TAG_LIST)) {
-            ListTag cooldownList = tag.getList(COOLDOWNS_KEY, Tag.TAG_COMPOUND);
-            for (int i = 0; i < cooldownList.size(); i++) {
-                CompoundTag entry = cooldownList.getCompound(i);
-                if (entry.hasUUID("uuid")) {
-                    manager.deathCooldowns.put(entry.getUUID("uuid"), entry.getLong("endGameTime"));
-                }
-            }
-        }
-
-        if (tag.contains(PENDING_ADVANCEMENT_RESETS_KEY, Tag.TAG_LIST)) {
-            ListTag pendingList = tag.getList(PENDING_ADVANCEMENT_RESETS_KEY, Tag.TAG_COMPOUND);
-            for (int i = 0; i < pendingList.size(); i++) {
-                CompoundTag entry = pendingList.getCompound(i);
-                if (entry.hasUUID("uuid")) {
-                    manager.pendingAdvancementResets.add(entry.getUUID("uuid"));
-                }
-            }
-        }
-
+        readEntries(tag, KILLS_KEY, (uuid, entry) ->
+                manager.playerKills.put(uuid, Math.max(0, entry.getIntOr("count", 0))));
+        readEntries(tag, MILESTONE_KILLS_KEY, (uuid, entry) ->
+                manager.milestoneKills.put(uuid, Math.max(0, entry.getIntOr("count", 0))));
+        readEntries(tag, COOLDOWNS_KEY, (uuid, entry) ->
+                manager.deathCooldowns.put(uuid, entry.getLongOr("endGameTime", 0L)));
+        readEntries(tag, PENDING_ADVANCEMENT_RESETS_KEY, (uuid, entry) ->
+                manager.pendingAdvancementResets.add(uuid));
         return manager;
     }
 
-    @Override
-    public CompoundTag save(CompoundTag tag, HolderLookup.Provider provider) {
+    private static void readEntries(CompoundTag tag, String key, BiConsumer<UUID, CompoundTag> accept) {
+        for (Tag element : tag.getListOrEmpty(key)) {
+            if (element instanceof CompoundTag entry) {
+                entry.getIntArray("uuid").filter(parts -> parts.length == 4)
+                        .map(UUIDUtil::uuidFromIntArray).ifPresent(uuid -> accept.accept(uuid, entry));
+            }
+        }
+    }
+
+    private CompoundTag save() {
+        CompoundTag tag = new CompoundTag();
         ListTag killsList = new ListTag();
         for (Map.Entry<UUID, Integer> entry : playerKills.entrySet()) {
             CompoundTag killEntry = new CompoundTag();
-            killEntry.putUUID("uuid", entry.getKey());
+            killEntry.store("uuid", UUIDUtil.CODEC, entry.getKey());
             killEntry.putInt("count", entry.getValue());
             killsList.add(killEntry);
         }
@@ -90,7 +74,7 @@ public class StatisticsManager extends SavedData {
         ListTag milestoneList = new ListTag();
         for (Map.Entry<UUID, Integer> entry : milestoneKills.entrySet()) {
             CompoundTag milestoneEntry = new CompoundTag();
-            milestoneEntry.putUUID("uuid", entry.getKey());
+            milestoneEntry.store("uuid", UUIDUtil.CODEC, entry.getKey());
             milestoneEntry.putInt("count", entry.getValue());
             milestoneList.add(milestoneEntry);
         }
@@ -99,7 +83,7 @@ public class StatisticsManager extends SavedData {
         ListTag cooldownList = new ListTag();
         for (Map.Entry<UUID, Long> entry : deathCooldowns.entrySet()) {
             CompoundTag cooldownEntry = new CompoundTag();
-            cooldownEntry.putUUID("uuid", entry.getKey());
+            cooldownEntry.store("uuid", UUIDUtil.CODEC, entry.getKey());
             cooldownEntry.putLong("endGameTime", entry.getValue());
             cooldownList.add(cooldownEntry);
         }
@@ -108,7 +92,7 @@ public class StatisticsManager extends SavedData {
         ListTag pendingList = new ListTag();
         for (UUID uuid : pendingAdvancementResets) {
             CompoundTag pendingEntry = new CompoundTag();
-            pendingEntry.putUUID("uuid", uuid);
+            pendingEntry.store("uuid", UUIDUtil.CODEC, uuid);
             pendingList.add(pendingEntry);
         }
         tag.put(PENDING_ADVANCEMENT_RESETS_KEY, pendingList);
@@ -117,9 +101,7 @@ public class StatisticsManager extends SavedData {
     }
 
     public static StatisticsManager get(ServerLevel level) {
-        return level.getServer().overworld().getDataStorage().computeIfAbsent(
-                new Factory<>(StatisticsManager::new, StatisticsManager::load),
-                DATA_NAME);
+        return ApocalypseWorldData.getGlobal(level.getServer(), TYPE, StatisticsManager::load);
     }
 
     public record KillUpdate(int statisticsKills, int milestoneKills) {

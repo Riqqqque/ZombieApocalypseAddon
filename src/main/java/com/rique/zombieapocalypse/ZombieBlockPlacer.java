@@ -9,11 +9,11 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.EntityBlock;
@@ -162,7 +162,7 @@ public final class ZombieBlockPlacer {
             LOGGER.info(
                     "[ZombieApocalypse] {} placed {} at {} as a {}",
                     zombie.getType().getDescriptionId(),
-                    level.registryAccess().registryOrThrow(Registries.BLOCK).getKey(settings.block()),
+                    level.registryAccess().lookupOrThrow(Registries.BLOCK).getKey(settings.block()),
                     placement.pos(),
                     placement.kind().name().toLowerCase());
         }
@@ -370,13 +370,13 @@ public final class ZombieBlockPlacer {
     }
 
     private static Block findRegisteredBlock(ServerLevel level, String blockId) {
-        ResourceLocation id = ResourceLocation.tryParse(blockId == null ? "" : blockId.trim());
-        Registry<Block> registry = level.registryAccess().registryOrThrow(Registries.BLOCK);
+        Identifier id = Identifier.tryParse(blockId == null ? "" : blockId.trim());
+        Registry<Block> registry = level.registryAccess().lookupOrThrow(Registries.BLOCK);
         if (id == null || !registry.containsKey(id)) {
             return null;
         }
 
-        Block block = registry.get(id);
+        Block block = registry.getValue(id);
         if (block == Blocks.AIR || block instanceof EntityBlock || block instanceof FallingBlock) {
             return null;
         }
@@ -396,7 +396,7 @@ public final class ZombieBlockPlacer {
     }
 
     private static int getPlacedCount(Zombie zombie) {
-        return Math.max(0, zombie.getPersistentData().getInt(PLACED_COUNT_TAG));
+        return Math.max(0, zombie.getPersistentData().getIntOr(PLACED_COUNT_TAG, 0));
     }
 
     private static void setPlacedCount(Zombie zombie, int count) {

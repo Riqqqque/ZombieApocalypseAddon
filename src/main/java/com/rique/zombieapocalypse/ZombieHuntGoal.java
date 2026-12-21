@@ -3,7 +3,7 @@ package com.rique.zombieapocalypse;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
-import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.monster.zombie.Zombie;
 
 /**
  * Zombies hunt animals for food. Gated entirely by config: the goal is always
@@ -17,7 +17,7 @@ public final class ZombieHuntGoal extends NearestAttackableTargetGoal<LivingEnti
 
     public ZombieHuntGoal(Zombie zombie) {
         super(zombie, LivingEntity.class, 10, true, true,
-                candidate -> ZombieHunt.isHuntableTarget(zombie, candidate));
+                (candidate, level) -> ZombieHunt.isHuntableTarget(zombie, candidate));
         this.hunter = zombie;
     }
 

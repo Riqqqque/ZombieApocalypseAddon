@@ -156,7 +156,7 @@ public final class HordeCommands {
     }
 
     private static int startBloodMoonLegacy(CommandSourceStack source) {
-        if (!source.hasPermission(2)) {
+        if (!CommandUtil.canManage(source)) {
             CommandUtil.failure(source, "Starting a blood moon requires permission level 2. Use /za bloodmoon status to view it.");
             return 0;
         }
@@ -218,7 +218,7 @@ public final class HordeCommands {
         if (horde) {
             status.append(" (").append(HordeManager.getHordeRemainingSeconds(level)).append(" seconds left)");
             ServerLevel overworld = source.getServer().overworld();
-            if (!daytimeSpawning && overworld.isDay()) {
+            if (!daytimeSpawning && overworld.isBrightOutside()) {
                 status.append("; Overworld daytime waves are blocked");
             }
         }

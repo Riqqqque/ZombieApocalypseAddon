@@ -14,7 +14,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.level.block.state.BlockState;
 
 public final class ZombieBlockBreaker {
@@ -358,7 +358,7 @@ public final class ZombieBlockBreaker {
 
     private static boolean isAllowedBlockState(ServerLevel level, BlockPos pos, BlockState state, Settings settings) {
         if (!settings.filter().unrestricted()) {
-            var id = level.registryAccess().registryOrThrow(Registries.BLOCK).getKey(state.getBlock());
+            var id = level.registryAccess().lookupOrThrow(Registries.BLOCK).getKey(state.getBlock());
             if (id == null || !settings.filter().allows(id.toString())) {
                 return false;
             }

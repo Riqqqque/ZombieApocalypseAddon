@@ -19,8 +19,14 @@ import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.tree.ArgumentCommandNode;
 import com.mojang.brigadier.tree.CommandNode;
 
+import net.minecraft.commands.CommandSource;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.permissions.LevelBasedPermissionSet;
+import net.minecraft.server.permissions.PermissionSet;
+import net.minecraft.world.phys.Vec2;
+import net.minecraft.world.phys.Vec3;
 
 import com.rique.zombieapocalypse.ConfigLimits;
 
@@ -55,6 +61,23 @@ class CommandTreeTest {
     void registerCommands() {
         dispatcher = new CommandDispatcher<>();
         CommandRegistrar.registerAll(dispatcher);
+    }
+
+    @Test
+    void managementRequiresGameMasterAndReadOnlyCommandsStayPublic() {
+        var guest = new CommandSourceStack(CommandSource.NULL, Vec3.ZERO, Vec2.ZERO, null,
+                PermissionSet.NO_PERMISSIONS, "guest", Component.literal("guest"), null, null);
+        var moderator = guest.withPermission(LevelBasedPermissionSet.MODERATOR);
+        var operator = guest.withPermission(LevelBasedPermissionSet.GAMEMASTER);
+        int protectedNodes = 0;
+        for (var node : allNodes(dispatcher.getRoot())) {
+            boolean gated = !node.getRequirement().test(null);
+            if (gated) protectedNodes++;
+            assertEquals(!gated, node.canUse(guest), node.getName());
+            assertEquals(!gated, node.canUse(moderator), node.getName());
+            assertTrue(node.canUse(operator), node.getName());
+        }
+        assertTrue(protectedNodes > 0);
     }
 
     @Test

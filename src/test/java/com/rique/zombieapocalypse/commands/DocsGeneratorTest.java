@@ -36,7 +36,7 @@ class DocsGeneratorTest {
             }
             walk(root, "/" + root.getName(), lines, 0, false);
         }
-        Path out = Path.of("build", "docs");
+        Path out = Path.of(System.getProperty("zaa.docsDir", "build/docs"));
         Files.createDirectories(out);
         Files.write(out.resolve("command-tree.txt"), lines);
     }
@@ -54,7 +54,7 @@ class DocsGeneratorTest {
         lines.add("- `/za config reset <section>` puts a section back to these defaults.");
         lines.add("");
         section(Config.COMMON_SPEC.getSpec(), new ArrayList<>(), lines);
-        Path out = Path.of("build", "docs");
+        Path out = Path.of(System.getProperty("zaa.docsDir", "build/docs"));
         Files.createDirectories(out);
         Files.write(out.resolve("Config-Reference.md"), lines);
     }

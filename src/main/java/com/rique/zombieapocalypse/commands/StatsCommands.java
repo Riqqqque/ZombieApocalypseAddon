@@ -103,7 +103,7 @@ public final class StatsCommands {
         int cooldown = stats.getRemainingCooldown(player.getUUID(), level.getGameTime());
 
         StringBuilder sb = new StringBuilder();
-        sb.append("Stats for ").append(player.getGameProfile().getName()).append(":\n");
+        sb.append("Stats for ").append(player.getGameProfile().name()).append(":\n");
         sb.append("Zombie kills: ").append(kills);
 
         if (cooldown > 0) {

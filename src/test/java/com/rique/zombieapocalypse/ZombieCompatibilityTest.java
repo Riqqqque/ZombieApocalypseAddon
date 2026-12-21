@@ -8,19 +8,19 @@ import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 class ZombieCompatibilityTest {
 
     @Test
     void entityIdListParserTrimsDeduplicatesAndRejectsInvalidIds() {
-        Set<ResourceLocation> ids = ZombieCompatibility.parseEntityTypeIds(
+        Set<Identifier> ids = ZombieCompatibility.parseEntityTypeIds(
                 " example:runner, minecraft:zombie,example:runner,not valid, ,example:brute ");
 
         assertEquals(Set.of(
-                ResourceLocation.fromNamespaceAndPath("example", "runner"),
-                ResourceLocation.fromNamespaceAndPath("minecraft", "zombie"),
-                ResourceLocation.fromNamespaceAndPath("example", "brute")), ids);
+                Identifier.fromNamespaceAndPath("example", "runner"),
+                Identifier.fromNamespaceAndPath("minecraft", "zombie"),
+                Identifier.fromNamespaceAndPath("example", "brute")), ids);
     }
 
     @Test
