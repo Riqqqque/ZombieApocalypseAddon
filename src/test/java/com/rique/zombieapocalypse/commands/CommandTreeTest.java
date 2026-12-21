@@ -66,7 +66,7 @@ class CommandTreeTest {
     @Test
     void managementRequiresGameMasterAndReadOnlyCommandsStayPublic() {
         var guest = new CommandSourceStack(CommandSource.NULL, Vec3.ZERO, Vec2.ZERO, null,
-                PermissionSet.NO_PERMISSIONS, "guest", Component.literal("guest"), null, null);
+                PermissionSet.NO_PERMISSIONS, Component.literal("guest"), null);
         var moderator = guest.withPermission(LevelBasedPermissionSet.MODERATOR);
         var operator = guest.withPermission(LevelBasedPermissionSet.GAMEMASTER);
         int protectedNodes = 0;

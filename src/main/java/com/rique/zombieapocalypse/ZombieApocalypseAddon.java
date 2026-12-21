@@ -16,7 +16,7 @@ public class ZombieApocalypseAddon {
         modEventBus.addListener(this::onConfigReloading);
         // Runs before the loader reads the file, so one broken line cannot reset every setting.
         ConfigRepair.repairBeforeLoad(FMLPaths.CONFIGDIR.get().resolve(MODID + "-common.toml"));
-        modContainer.registerConfig(ModConfig.Type.COMMON, Config.COMMON_SPEC);
+        modContainer.registerConfig(ModConfig.Type.LOCAL, Config.COMMON_SPEC, MODID + "-common.toml");
     }
 
     private void onConfigLoading(ModConfigEvent.Loading event) {
