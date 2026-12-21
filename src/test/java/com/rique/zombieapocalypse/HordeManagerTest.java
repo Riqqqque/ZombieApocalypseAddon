@@ -115,6 +115,35 @@ class HordeManagerTest {
     }
 
     @Test
+    void repeatedNightOnlyProcessesAnExplicitRequest() {
+        assertTrue(HordeManager.shouldEvaluateBloodMoon(0, 0, true));
+        assertFalse(HordeManager.shouldEvaluateBloodMoon(0, 0, false));
+        assertTrue(HordeManager.shouldEvaluateBloodMoon(1, 0, false));
+    }
+
+    @Test
+    void stoppingAnActiveHordeConsumesOnlyTheCurrentWindowAndPreservesBloodMoon() {
+        for (boolean dusk : new boolean[] {false, true}) {
+            long start = dusk ? 12000L : 0L;
+            long end = dusk ? 12500L : 100L;
+            for (long tick : new long[] {start, end - 1, end}) {
+                ApocalypseWorldData state = new ApocalypseWorldData();
+                state.setBloodMoonActive(true);
+                state.setLastHordeRollDay(4L);
+                HordeManager.endHordeState(state, 5L, tick, dusk);
+                assertEquals(4L, state.getLastHordeRollDay());
+                state.setHordeActive(true);
+                state.setHordeEndGameTime(1000L);
+                HordeManager.endHordeState(state, 5L, tick, dusk);
+                assertEquals(tick < end ? 5L : 4L, state.getLastHordeRollDay());
+                assertFalse(state.isHordeActive());
+                assertEquals(0L, state.getHordeEndGameTime());
+                assertTrue(state.isBloodMoonActive());
+            }
+        }
+    }
+
+    @Test
     void disablingCustomWavesClearsActiveAndQueuedSpawnEvents() {
         ApocalypseWorldData state = new ApocalypseWorldData();
         state.setHordeActive(true);
