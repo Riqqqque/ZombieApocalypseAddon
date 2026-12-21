@@ -23,6 +23,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -542,7 +543,7 @@ public final class EventHandler {
                 continue;
             }
 
-            if (!isValidSpawnSpace(level, spawnPos, scratchPos, EntityType.ZOMBIE)) {
+            if (!isValidSpawnSpace(level, spawnPos, scratchPos, EntityTypes.ZOMBIE)) {
                 continue;
             }
 
@@ -860,7 +861,7 @@ public final class EventHandler {
 
     private static Zombie createZombie(ServerLevel level, BlockPos pos, RandomSource random, SpawnRuntimeSettings settings) {
         if (!settings.variantsEnabled()) {
-            return net.minecraft.world.entity.EntityType.ZOMBIE.create(level, EntitySpawnReason.EVENT);
+            return net.minecraft.world.entity.EntityTypes.ZOMBIE.create(level, EntitySpawnReason.EVENT);
         }
 
         Holder<Biome> biomeHolder = level.getBiome(pos);
@@ -871,20 +872,20 @@ public final class EventHandler {
         double roll = random.nextDouble();
 
         if (roll < weights.zombieVillagerChance()) {
-            return net.minecraft.world.entity.EntityType.ZOMBIE_VILLAGER.create(level, EntitySpawnReason.EVENT);
+            return net.minecraft.world.entity.EntityTypes.ZOMBIE_VILLAGER.create(level, EntitySpawnReason.EVENT);
         }
 
         roll -= weights.zombieVillagerChance();
         if (roll < weights.huskChance()) {
-            return net.minecraft.world.entity.EntityType.HUSK.create(level, EntitySpawnReason.EVENT);
+            return net.minecraft.world.entity.EntityTypes.HUSK.create(level, EntitySpawnReason.EVENT);
         }
 
         roll -= weights.huskChance();
         if (roll < weights.drownedChance()) {
-            return net.minecraft.world.entity.EntityType.DROWNED.create(level, EntitySpawnReason.EVENT);
+            return net.minecraft.world.entity.EntityTypes.DROWNED.create(level, EntitySpawnReason.EVENT);
         }
 
-        return net.minecraft.world.entity.EntityType.ZOMBIE.create(level, EntitySpawnReason.EVENT);
+        return net.minecraft.world.entity.EntityTypes.ZOMBIE.create(level, EntitySpawnReason.EVENT);
     }
 
     private static void playSpawnEffects(ServerLevel level, BlockPos pos, SpawnRuntimeSettings settings) {

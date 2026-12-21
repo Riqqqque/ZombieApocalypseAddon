@@ -18,6 +18,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.monster.zombie.Zombie;
 
@@ -61,7 +62,7 @@ public final class ZombieCompatibility {
         if (entity instanceof Zombie) {
             return Config.COMMON.enableModdedZombieCompatibility.get();
         }
-        return type == EntityType.GIANT && LoadedMods.isLoaded("giantspawn");
+        return type == EntityTypes.GIANT && LoadedMods.isLoaded("giantspawn");
     }
 
     public static boolean isZombieClass(EntityType<?> type) {
@@ -71,7 +72,7 @@ public final class ZombieCompatibility {
         return vanillaZombieTypes().contains(type)
                 || isIncluded(type)
                 || isInTag(type, ZOMBIE_CLASS)
-                || (type == EntityType.GIANT && LoadedMods.isLoaded("giantspawn"));
+                || (type == EntityTypes.GIANT && LoadedMods.isLoaded("giantspawn"));
     }
 
     public static boolean shouldApplyDifficulty(Mob mob) {
@@ -208,10 +209,10 @@ public final class ZombieCompatibility {
 
     private static final class VanillaTypes {
         private static final Set<EntityType<?>> TYPES = Set.of(
-                EntityType.ZOMBIE,
-                EntityType.HUSK,
-                EntityType.DROWNED,
-                EntityType.ZOMBIE_VILLAGER);
+                EntityTypes.ZOMBIE,
+                EntityTypes.HUSK,
+                EntityTypes.DROWNED,
+                EntityTypes.ZOMBIE_VILLAGER);
 
         private VanillaTypes() {
         }

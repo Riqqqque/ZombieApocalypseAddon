@@ -5,7 +5,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
@@ -89,7 +89,7 @@ public final class ZombieHuntCompat {
     }
 
     public static boolean canConvertToZombieHorse(LivingEntity entity) {
-        return EventHooks.canLivingConvert(entity, EntityType.ZOMBIE_HORSE, timer -> {
+        return EventHooks.canLivingConvert(entity, EntityTypes.ZOMBIE_HORSE, timer -> {
         });
     }
 

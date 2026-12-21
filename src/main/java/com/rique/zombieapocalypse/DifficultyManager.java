@@ -5,6 +5,7 @@ import net.minecraft.core.Holder;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
@@ -329,13 +330,13 @@ public final class DifficultyManager {
 
     private static SpawnVariant resolveVariant(Mob zombie) {
         EntityType<?> type = zombie.getType();
-        if (type == EntityType.HUSK) {
+        if (type == EntityTypes.HUSK) {
             return SpawnVariant.HUSK;
         }
-        if (type == EntityType.DROWNED) {
+        if (type == EntityTypes.DROWNED) {
             return SpawnVariant.DROWNED;
         }
-        if (type == EntityType.ZOMBIE_VILLAGER) {
+        if (type == EntityTypes.ZOMBIE_VILLAGER) {
             return SpawnVariant.ZOMBIE_VILLAGER;
         }
         return SpawnVariant.ZOMBIE;

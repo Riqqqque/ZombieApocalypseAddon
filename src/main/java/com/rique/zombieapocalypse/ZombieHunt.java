@@ -25,6 +25,7 @@ import net.minecraft.world.entity.ConversionParams;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.Animal;
@@ -430,7 +431,7 @@ public final class ZombieHunt {
         boolean nameVisible = horse.isCustomNameVisible();
         boolean baby = horse.isBaby();
 
-        ZombieHorse zombieHorse = horse.convertTo(EntityType.ZOMBIE_HORSE,
+        ZombieHorse zombieHorse = horse.convertTo(EntityTypes.ZOMBIE_HORSE,
                 ConversionParams.single(horse, false, false), converted -> {});
         if (zombieHorse == null) {
             return;
