@@ -23,10 +23,10 @@ The mod adds custom zombie waves, hordes, blood moons, day-based difficulty, opt
 
 | Minecraft | Loader | Mod version | File name |
 |---|---|---:|---|
-| 26.1.2 | NeoForge | 3.0.0 | `zombieapocalypseaddon-neoforge-26.1.2-3.0.0.jar` |
-| 1.21.1 | NeoForge | 2.13.0 | `zombieapocalypseaddon-2.13.0.jar` |
-| 1.20.1 | NeoForge | 1.16.0 | `zombieapocalypseaddon-neoforge-1.20.1-1.16.0.jar` |
-| 1.20.1 | Forge | 1.16.0 | `zombieapocalypseaddon-forge-1.20.1-1.16.0.jar` |
+| 26.1.2 | NeoForge | 3.0.1 | `zombieapocalypseaddon-neoforge-26.1.2-3.0.1.jar` |
+| 1.21.1 | NeoForge | 2.13.1 | `zombieapocalypseaddon-2.13.1.jar` |
+| 1.20.1 | NeoForge | 1.16.1 | `zombieapocalypseaddon-neoforge-1.20.1-1.16.1.jar` |
+| 1.20.1 | Forge | 1.16.1 | `zombieapocalypseaddon-forge-1.20.1-1.16.1.jar` |
 
 For 26.1.2, use Java 25 and NeoForge 26.1.2.130. Back up your 1.21.1 world, config and mods together and test the upgrade on a copy. Install only the file for your exact Minecraft version and loader. Forge and NeoForge files are not interchangeable.
 
@@ -391,9 +391,9 @@ Do not paste server addresses, access tokens, private player information, or oth
 
 | Loader | Minecraft | Version |
 |---|---:|---:|
-| NeoForge | 1.21.1 | 2.13.0 |
-| NeoForge | 1.20.1 | 1.16.0 |
-| Forge | 1.20.1 | 1.16.0 |
+| NeoForge | 1.21.1 | 2.13.1 |
+| NeoForge | 1.20.1 | 1.16.1 |
+| Forge | 1.20.1 | 1.16.1 |
 
 This checkout builds the three targets above. The 26.1.2 release uses a separate Java 25 project.
 
