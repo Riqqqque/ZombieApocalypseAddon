@@ -136,6 +136,8 @@ class CommandTreeTest {
         assertPublic("zblockbreak");
         assertPublic("zblockbreak", "blocks");
         assertPublic("zblockbreak", "blocks", "list");
+        assertPublic("zblockbreak", "profiles");
+        assertPublic("zblockbreak", "profiles", "list");
         assertPublic("zblockbreak", "duration");
         assertPublic("zblockplace");
         assertPublic("ztower");
@@ -191,6 +193,12 @@ class CommandTreeTest {
         assertAdmin("zblockbreak", "blocks", "add");
         assertAdmin("zblockbreak", "blocks", "remove");
         assertAdmin("zblockbreak", "blocks", "clear");
+        assertAdmin("zblockbreak", "profiles", "set");
+        assertAdmin("zblockbreak", "profiles", "remove");
+        assertAdmin("zblockbreak", "profiles", "clear");
+        assertIntegerRange(0, 72000, "zblockbreak", "profiles", "set", "entity", "ticks");
+        assertNotNull(find("zblockbreak", "profiles", "set", "entity", "ticks").getCommand());
+        assertNotNull(find("zblockbreak", "profiles", "remove", "entity").getCommand());
         assertAdmin("zblockbreak", "duration", "ticks");
         assertIntegerRange(0, 72000, "zblockbreak", "duration", "ticks");
         assertAdmin("zblockplace", "block", "id");

@@ -74,16 +74,20 @@ public final class Config {
     }
 
     public static void editBreakingBlocks(java.util.function.UnaryOperator<String> edit) {
-        applyChanges(new LinkedHashMap<>(), edit);
+        applyChanges(new LinkedHashMap<>(), COMMON.zombieBlockBreakingAllowedBlocks, edit);
+    }
+
+    public static void editBreakingProfiles(java.util.function.UnaryOperator<String> edit) {
+        applyChanges(new LinkedHashMap<>(), COMMON.zombieBlockBreakingProfiles, edit);
     }
 
     private static void applyChanges(Map<List<String>, Object> changes) {
-        applyChanges(changes, null);
+        applyChanges(changes, null, null);
     }
 
     private static synchronized void applyChanges(Map<List<String>, Object> changes,
-            java.util.function.UnaryOperator<String> blockEdit) {
-        if (changes.isEmpty() && blockEdit == null) {
+            ModConfigSpec.ConfigValue<String> editedSetting, java.util.function.UnaryOperator<String> edit) {
+        if (changes.isEmpty() && edit == null) {
             return;
         }
 
@@ -98,9 +102,8 @@ public final class Config {
             ConfigGuard.fileEdited();
         }
         // Merge list edits only after adopting any hand edit still waiting for the watcher.
-        if (blockEdit != null) {
-            var setting = COMMON.zombieBlockBreakingAllowedBlocks;
-            changes.put(setting.getPath(), blockEdit.apply(setting.get()));
+        if (edit != null) {
+            changes.put(editedSetting.getPath(), edit.apply(editedSetting.get()));
         }
         changes.forEach(loaded.config()::set);
         loaded.save();
@@ -506,6 +509,7 @@ public final class Config {
         public final ModConfigSpec.BooleanValue zombieBlockBreakingDuringEvents;
         public final ModConfigSpec.IntValue zombieBlockBreakingInterval;
         public final ModConfigSpec.IntValue zombieBlockBreakingDuration;
+        public final ModConfigSpec.ConfigValue<String> zombieBlockBreakingProfiles;
         public final ModConfigSpec.ConfigValue<String> zombieBlockBreakingAllowedBlocks;
         public final ModConfigSpec.DoubleValue zombieBlockBreakingChance;
         public final ModConfigSpec.IntValue zombieBlockBreakingRange;
@@ -1069,6 +1073,12 @@ public final class Config {
             zombieBlockBreakingDuration = builder
                     .comment("Continuous ticks needed after a successful attempt. 20 ticks = 1 second. 0 breaks immediately.")
                     .defineInRange("zombieBlockBreakingDuration", 0, 0, 72000);
+
+            zombieBlockBreakingProfiles = builder
+                    .comment("Break times by exact entity ID, in ticks (0 to 72000). Example: minecraft:zombie=1000,minecraft:husk=40.",
+                            "Only zombies allowed by compatibility settings can use profiles. Other zombies use zombieBlockBreakingDuration.",
+                            "Leave empty to use the default duration. Invalid entries are ignored. The last valid entry per ID wins.")
+                    .define("zombieBlockBreakingProfiles", "");
 
             zombieBlockBreakingAllowedBlocks = builder
                     .comment("Comma-separated exact block IDs, for example minecraft:glass,minecraft:oak_planks.",

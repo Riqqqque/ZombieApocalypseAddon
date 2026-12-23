@@ -13,6 +13,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.level.block.state.BlockState;
@@ -36,6 +37,8 @@ public final class ZombieBlockBreaker {
     private static final Map<Zombie, Attempt> ATTEMPTS = new WeakHashMap<>();
     private static String cachedIds;
     private static BreakingBlocks cachedFilter;
+    private static String cachedProfileText;
+    private static BreakingProfiles cachedProfiles;
 
     private static final class Attempt {
         final BlockPos pos;
@@ -59,6 +62,8 @@ public final class ZombieBlockBreaker {
         ATTEMPTS.clear();
         cachedIds = null;
         cachedFilter = null;
+        cachedProfileText = null;
+        cachedProfiles = null;
     }
 
     private static BreakingBlocks filter() {
@@ -68,6 +73,21 @@ public final class ZombieBlockBreaker {
             cachedIds = ids;
         }
         return cachedFilter;
+    }
+
+    // EventHandler already checked zombie compatibility and external AI ownership.
+    private static int breakDuration(Zombie zombie) {
+        int fallback = Config.COMMON.zombieBlockBreakingDuration.get();
+        String text = Config.COMMON.zombieBlockBreakingProfiles.get();
+        if (text.isEmpty()) {
+            return fallback;
+        }
+        if (!text.equals(cachedProfileText)) {
+            cachedProfiles = BreakingProfiles.parse(text);
+            cachedProfileText = text;
+        }
+        var id = EntityType.getKey(zombie.getType());
+        return id == null ? fallback : cachedProfiles.duration(id.toString(), fallback);
     }
 
     private record Settings(
@@ -85,10 +105,10 @@ public final class ZombieBlockBreaker {
             boolean allowToolRequiredBlocks,
             boolean allowLightBlocks) {
 
-        static Settings capture() {
+        static Settings capture(Zombie zombie) {
             return new Settings(
                     ZombieBlockBreaker.filter(),
-                    Config.COMMON.zombieBlockBreakingDuration.get(),
+                    breakDuration(zombie),
                     Config.COMMON.enableDebugLogging.get(),
                     ConfigValidator.probability(Config.COMMON.zombieBlockBreakingChance.get()),
                     Math.max(1, Config.COMMON.zombieBlockBreakingRange.get()),
@@ -142,7 +162,7 @@ public final class ZombieBlockBreaker {
             return false;
         }
 
-        Settings settings = Settings.capture();
+        Settings settings = Settings.capture(zombie);
         LivingEntity target = getValidTarget(zombie);
         if (settings.requireTarget() && target == null) {
             return false;

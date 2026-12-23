@@ -65,6 +65,7 @@ public final class CompatibilityCommands {
                 .append(CommandUtil.onOff(Config.COMMON.applyDifficultyToModdedZombies.get())).append('\n');
         status.append("Apply addon AI features to modded zombies: ")
                 .append(CommandUtil.onOff(Config.COMMON.applyAiFeaturesToModdedZombies.get())).append('\n');
+        status.append("/za breaking profiles only affects zombies eligible for addon AI.\n");
         status.append("Respect external spawn rules: ")
                 .append(CommandUtil.onOff(Config.COMMON.respectExternalSpawnRules.get())).append('\n');
         status.append("Avoid conflicting external AI: ")
