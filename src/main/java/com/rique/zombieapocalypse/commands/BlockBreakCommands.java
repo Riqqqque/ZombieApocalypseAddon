@@ -1,6 +1,7 @@
 package com.rique.zombieapocalypse.commands;
 
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -11,7 +12,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.Blocks;
 
 import com.rique.zombieapocalypse.BreakingBlocks;
-
+import com.rique.zombieapocalypse.BreakingProfiles;
 import com.rique.zombieapocalypse.Config;
 import com.rique.zombieapocalypse.ConfigLimits;
 import com.rique.zombieapocalypse.DifficultyManager;
@@ -71,6 +72,29 @@ public final class BlockBreakCommands {
                                                 ResourceLocationArgument.getId(context, "block"), false)))))
                         .then(CommandUtil.admin(Commands.literal("clear")
                                 .executes(context -> saveBlocks(context.getSource(), ignored -> "")))))
+                .then(Commands.literal("profiles")
+                        .executes(context -> showProfiles(context.getSource(), false))
+                        .then(Commands.literal("list").executes(context -> showProfiles(context.getSource(), false)))
+                        .then(CommandUtil.admin(Commands.literal("set")
+                                .then(Commands.argument("entity", ResourceLocationArgument.id())
+                                        .suggests((context, builder) -> SharedSuggestionProvider.suggestResource(
+                                                context.getSource().registryAccess().registryOrThrow(Registries.ENTITY_TYPE).keySet(),
+                                                builder))
+                                        .then(Commands.argument("ticks", IntegerArgumentType.integer(0, 72000))
+                                                .suggests(CommandSuggestions.integers(
+                                                        Config.COMMON.zombieBlockBreakingDuration::get, 0, 20, 60, 100, 1000))
+                                                .executes(context -> setProfile(context.getSource(),
+                                                        ResourceLocationArgument.getId(context, "entity"),
+                                                        IntegerArgumentType.getInteger(context, "ticks")))))))
+                        .then(CommandUtil.admin(Commands.literal("remove")
+                                .then(Commands.argument("entity", ResourceLocationArgument.id())
+                                        .suggests((context, builder) -> SharedSuggestionProvider.suggest(
+                                                profiles().ids(), builder))
+                                        .executes(context -> saveProfiles(context.getSource(), value ->
+                                                BreakingProfiles.parse(value).edit(
+                                                        ResourceLocationArgument.getId(context, "entity").toString(), null))))))
+                        .then(CommandUtil.admin(Commands.literal("clear")
+                                .executes(context -> saveProfiles(context.getSource(), ignored -> "")))))
                 .then(CommandUtil.intSetting("duration", "ticks", 0, 72000,
                         Config.COMMON.zombieBlockBreakingDuration::get,
                         value -> Config.set(Config.COMMON.zombieBlockBreakingDuration, value),
@@ -114,6 +138,33 @@ public final class BlockBreakCommands {
 
     private static String duration(int ticks) {
         return ticks == 0 ? "instant" : CommandUtil.ticks(ticks);
+    }
+
+    private static BreakingProfiles profiles() {
+        return BreakingProfiles.parse(Config.COMMON.zombieBlockBreakingProfiles.get());
+    }
+
+    private static int showProfiles(CommandSourceStack source, boolean changed) {
+        CommandUtil.feedback(source, "Break times by entity (ticks): " + profiles().describe()
+                + "\nDefault: " + duration(Config.COMMON.zombieBlockBreakingDuration.get())
+                + "\nOnly eligible zombies use profiles. Check /za compatibility for modded zombie AI.", changed);
+        return 1;
+    }
+
+    private static int setProfile(CommandSourceStack source, ResourceLocation id, int ticks) {
+        if (!source.registryAccess().registryOrThrow(Registries.ENTITY_TYPE).containsKey(id)) {
+            CommandUtil.failure(source, "Choose a registered entity type: " + id);
+            return 0;
+        }
+        // A modded Zombie subclass may only be recognized when an instance is available.
+        return saveProfiles(source, value -> BreakingProfiles.parse(value).edit(id.toString(), ticks));
+    }
+
+    private static int saveProfiles(CommandSourceStack source, java.util.function.UnaryOperator<String> edit) {
+        if (!CommandUtil.applied(source, () -> Config.editBreakingProfiles(edit))) {
+            return 0;
+        }
+        return showProfiles(source, true);
     }
 
     private static BreakingBlocks blocks() {
@@ -169,6 +220,7 @@ public final class BlockBreakCommands {
         status.append("Also during hordes and blood moons: ").append(CommandUtil.onOff(duringEvents)).append('\n');
         status.append("Interval: ").append(CommandUtil.ticks(Config.COMMON.zombieBlockBreakingInterval.get())).append('\n');
         status.append("Duration: ").append(duration(Config.COMMON.zombieBlockBreakingDuration.get())).append('\n');
+        status.append("Break times by entity (ticks): ").append(profiles().describe()).append('\n');
         status.append("Allowed blocks: ").append(blocks().describe()).append('\n');
         status.append("Chance: ").append(CommandUtil.percent(Config.COMMON.zombieBlockBreakingChance.get())).append('\n');
         status.append("Range: ")

@@ -253,6 +253,20 @@ Use `/za breaking blocks list` to see the saved IDs and `/za breaking blocks rem
 
 The interval controls how often a zombie can try. The game checks the chance once at the start. The zombie must then keep targeting the same block for the full duration. At 20 ticks per second, a duration of 60 ticks means three seconds. `/za breaking duration <ticks>` accepts 0–72000. The default of 0 breaks the block immediately on a successful attempt.
 
+**Different break times for different zombies**
+
+At 20 ticks per second, these profiles give ordinary zombies 50 seconds and husks 2 seconds per block.
+
+```text
+/za breaking profiles set minecraft:zombie 1000
+/za breaking profiles set minecraft:husk 40
+/za breaking profiles list
+```
+
+For a modded zombie, use its exact entity ID from tab completion. Check `/za compatibility` first. Only eligible `Zombie` subclasses using the addon's AI can use profiles. All exclusions and block protections still apply. Enable breaking separately with `/za breaking on`.
+
+Each profile accepts 0 to 72000 ticks. Zero means the block breaks as soon as an attempt succeeds. Unlisted types use `/za breaking duration`. Remove one override with `/za breaking profiles remove minecraft:husk` or reset all overrides with `/za breaking profiles clear`.
+
 ### Tower controls
 
 Tower controls include `/za towering stacksize <count>` (`0` means no count cap), `/za towering maxperplayer <count>`, `/za towering dynamic <on|off>`, `/za towering offset <blocks>`, `/za towering smartdismount <on|off>`, `/za towering pace <ticks>`, and optional jump controls. Mounting and dismounting use loader-correct rider positions and reject blocked spaces instead of putting zombies inside floors or ceilings. `/za towering unlimited` removes both count and height caps and disables automatic collapse; very tall passenger chains can affect server performance.

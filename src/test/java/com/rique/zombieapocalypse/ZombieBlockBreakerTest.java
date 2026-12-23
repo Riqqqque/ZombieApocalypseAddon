@@ -15,6 +15,7 @@ class ZombieBlockBreakerTest {
     void existingWorldsKeepInstantBreakingAndNoAdditionalFilter() {
         var defaults = Config.defaultValues();
         assertEquals("", defaults.get(java.util.List.of("blockbreaking", "zombieBlockBreakingAllowedBlocks")));
+        assertEquals("", defaults.get(java.util.List.of("blockbreaking", "zombieBlockBreakingProfiles")));
         assertEquals(0, defaults.get(java.util.List.of("blockbreaking", "zombieBlockBreakingDuration")));
         var duration = Config.COMMON.zombieBlockBreakingDuration.getPath();
         assertTrue(Config.isAllowed(duration, 0));
@@ -22,6 +23,39 @@ class ZombieBlockBreakerTest {
         assertTrue(Config.isAllowed(duration, 72000));
         assertFalse(Config.isAllowed(duration, -1));
         assertFalse(Config.isAllowed(duration, 72001));
+    }
+
+    @Test
+    void profilesMatchOnlyExactEntityIdsAndKeepUnlistedDurations() {
+        var profiles = BreakingProfiles.parse(" minecraft:zombie = 1000, example:large/zombie=0, minecraft:husk=72000 ");
+        assertEquals(1000, profiles.duration("minecraft:zombie", 20));
+        assertEquals(0, profiles.duration("example:large/zombie", 20));
+        assertEquals(72000, profiles.duration("minecraft:husk", 20));
+        assertEquals(20, profiles.duration("example:zombie", 20));
+        assertEquals(20, profiles.duration(null, 20));
+        assertEquals(20, BreakingProfiles.parse("").duration("minecraft:zombie", 20));
+    }
+
+    @Test
+    void invalidProfilesNeverReplaceValidDurationsOrGetSilentlyDeleted() {
+        var profiles = BreakingProfiles.parse("a:b=7,a:b=50,a:b=-1,a:c=72001,bad,a:d=999999999999,a:e=,A:f=1");
+        assertEquals(java.util.Set.of("a:b"), profiles.ids());
+        assertEquals(50, profiles.duration("a:b", 99));
+        assertEquals(99, profiles.duration("a:c", 99));
+        assertTrue(profiles.describe().contains("invalid"));
+        assertThrows(IllegalArgumentException.class, () -> profiles.edit("a:b", 1));
+    }
+
+    @Test
+    void profileCommandsCanOverrideAndRemoveWhileRetainingUnknownIds() {
+        var profiles = BreakingProfiles.parse("absent:large=40,minecraft:zombie=10");
+        assertEquals("absent:large=40,minecraft:zombie=0", profiles.edit("minecraft:zombie", 0));
+        assertEquals("absent:large=40", profiles.edit("minecraft:zombie", null));
+        assertEquals("", BreakingProfiles.parse("a:b=10").edit("a:b", null));
+        assertThrows(IllegalArgumentException.class, () -> profiles.edit("a:b", null));
+        assertThrows(IllegalArgumentException.class, () -> profiles.edit("a:b", -1));
+        assertThrows(IllegalArgumentException.class, () -> profiles.edit("a:b", 72001));
+        assertThrows(IllegalArgumentException.class, () -> profiles.edit("a:b,c:d", 20));
     }
 
     @Test
@@ -40,6 +74,7 @@ class ZombieBlockBreakerTest {
         assertEquals(2.25, file.<Double>get("blockbreaking.zombieBlockBreakingMaxHardness").doubleValue());
         assertEquals(0.37, file.<Double>get("dayspawning.daySpawnChance").doubleValue());
         assertEquals("", file.get("blockbreaking.zombieBlockBreakingAllowedBlocks"));
+        assertEquals("", file.get("blockbreaking.zombieBlockBreakingProfiles"));
         assertEquals(0, file.<Integer>get("blockbreaking.zombieBlockBreakingDuration").intValue());
 
         file.set("blockbreaking.zombieBlockBreakingAllowedBlocks", "minecraft:glass,pack:planks");
